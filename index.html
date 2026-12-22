@@ -1,0 +1,2599 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RutaGas MX" />
+  <title>RutaGas MX - Planificador de Rutas y Gasolina</title>
+
+  <!-- Ícono inline SVG para pantalla de inicio (PWA) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f172a'/%3E%3Cpath d='M30 78V26a6 6 0 0 1 6-6h22a6 6 0 0 1 6 6v52M24 78h46M36 32h22v16H36zM64 38l9 5v20a5 5 0 0 1-5 5h-4' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f172a'/%3E%3Cpath d='M30 78V26a6 6 0 0 1 6-6h22a6 6 0 0 1 6 6v52M24 78h46M36 32h22v16H36zM64 38l9 5v20a5 5 0 0 1-5 5h-4' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link id="pwa-manifest" rel="manifest" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Lucide Icons (con respaldo por si tarda en cargar en móvil) -->
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+
+  <style>
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background-color: #0f172a;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Filtro CSS para modo oscuro sin API key */
+    .map-dark-tiles {
+      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(92%);
+    }
+
+    /* Popups estilo Google Maps */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px !important;
+      padding: 0 !important;
+      overflow: hidden;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28) !important;
+    }
+    .leaflet-popup-content {
+      margin: 0 !important;
+      min-width: 220px;
+    }
+    .leaflet-popup-tip {
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.2) !important;
+    }
+
+    /* Transición suave para el panel lateral (PC/Tablet) y hoja inferior (iPhone/Móvil) */
+    #sidebarPanel {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), height 0.25s ease;
+    }
+
+    /* En PC y Tablet: se oculta hacia la izquierda */
+    @media (min-width: 640px) {
+      .panel-collapsed {
+        transform: translateX(-115%);
+      }
+    }
+
+    /* En iPhone / Celular: hoja inferior deslizable */
+    @media (max-width: 639px) {
+      #sidebarPanel {
+        top: auto !important;
+        left: 0.5rem !important;
+        right: 0.5rem !important;
+        bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)) !important;
+        width: auto !important;
+        height: 74dvh;
+        max-height: 88dvh;
+        border-radius: 1.75rem !important;
+      }
+
+      #sidebarPanel.panel-minimized {
+        height: 76px !important;
+        overflow: hidden !important;
+      }
+
+      .panel-collapsed {
+        transform: translateY(calc(100% + 1.5rem));
+      }
+
+      .leaflet-control-zoom {
+        margin-right: 12px !important;
+        margin-bottom: 92px !important;
+      }
+    }
+
+    /* Ajuste para barra superior en pantallas con notch (iPhone) */
+    header {
+      padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+    }
+
+    /* Scrollbar discreto */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    /* Pines personalizados */
+    .pin-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.3);
+      border: 2.5px solid #ffffff;
+      color: #ffffff;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <!-- Mapa a pantalla completa -->
+  <div id="map"></div>
+
+  <!-- Barra superior flotante -->
+  <header class="fixed top-0 left-0 right-0 z-[1000] px-2 sm:px-3 pb-2 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
+    <!-- Logo y botón para abrir/cerrar panel -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto shrink-0">
+      <button onclick="togglePanel()" class="flex items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-md text-slate-900 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-full shadow-lg border border-slate-200/80 hover:bg-slate-50 active:scale-95 transition">
+        <span class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="fuel" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+        </span>
+        <span class="font-bold text-sm tracking-tight hidden sm:inline">RutaGas MX</span>
+        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-500"></i>
+      </button>
+      <button id="btnInstallApp" onclick="triggerInstallApp()" class="hidden items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full shadow-lg text-[11px] sm:text-xs font-bold active:scale-95 transition shrink-0">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Instalar</span>
+      </button>
+    </div>
+
+    <!-- Selector de capas (Solo Esri Calles y Satélite, sin OpenStreetMap) + Modo oscuro -->
+    <div class="flex items-center gap-1 sm:gap-1.5 bg-white/95 backdrop-blur-md p-1 rounded-full shadow-lg border border-slate-200/80 pointer-events-auto shrink-0">
+      <button id="btnMapEsriStreet" onclick="switchBaseMap('esriStreet')" class="px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold bg-slate-900 text-white transition">
+        Calles
+      </button>
+      <button id="btnMapEsriSat" onclick="switchBaseMap('esriSat')" class="px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">
+        Satélite
+      </button>
+      <div class="w-px h-4 sm:h-5 bg-slate-200 mx-0.5"></div>
+      <button onclick="toggleMapTheme()" class="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-xs font-semibold text-slate-700 hover:bg-slate-100 transition" title="Cambiar tema del mapa">
+        <i id="themeIcon" data-lucide="moon" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600"></i>
+        <span id="themeLabel" class="hidden md:inline">Oscuro</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Panel lateral colapsable estilo Google Maps (Bottom Sheet en móvil / Sidebar en Tablet y PC) -->
+  <aside id="sidebarPanel" class="fixed top-16 left-3 bottom-3 w-[calc(100vw-1.5rem)] sm:w-[340px] lg:w-[400px] z-[999] bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-200/90 flex flex-col overflow-hidden">
+    <!-- Barra táctil para deslizar / minimizar en iPhone y móvil -->
+    <div id="mobileDragHandle" class="sm:hidden flex flex-col items-center pt-2.5 pb-1.5 cursor-grab active:cursor-grabbing touch-none select-none">
+      <span class="w-12 h-1.5 rounded-full bg-slate-300"></span>
+      <span id="mobileHandleHint" class="text-[10px] font-semibold text-slate-400 mt-0.5">Desliza abajo para ocultar</span>
+    </div>
+
+    <!-- Encabezado del panel -->
+    <div class="px-5 pt-1 sm:pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+      <div>
+        <h1 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+          Mi Ruta MX
+          <span id="rangeBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">650 km</span>
+        </h1>
+        <p class="text-[11px] text-slate-500">Uso personal · ETA real, casetas y paradas</p>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="toggleMinimizeMobile()" class="sm:hidden p-1.5 rounded-full text-slate-500 hover:bg-slate-100 transition" title="Minimizar/Expandir">
+          <i id="minIcon" data-lucide="chevron-down" class="w-4 h-4"></i>
+        </button>
+        <button onclick="togglePanel()" class="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" title="Ocultar panel">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Pestañas de navegación para evitar scroll excesivo -->
+    <div class="px-5 pt-2.5 pb-1 bg-white/95 border-b border-slate-100 flex gap-1.5 shrink-0">
+      <button type="button" onclick="switchTab('ruta')" id="tabBtn-ruta" class="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold bg-slate-900 text-white transition">
+        🗺 Ruta
+      </button>
+      <button type="button" onclick="switchTab('auto')" id="tabBtn-auto" class="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+        🚗 Auto
+      </button>
+      <button type="button" onclick="switchTab('paradas')" id="tabBtn-paradas" class="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+        ⛽ Paradas
+      </button>
+    </div>
+
+    <!-- Contenido con scroll -->
+    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4 custom-scroll">
+      <!-- PESTAÑA: RUTA -->
+      <div id="tab-ruta" class="space-y-4">
+      <!-- Campos Origen / Destino con autocompletado personalizado para iPhone -->
+      <div class="space-y-3">
+        <div class="relative">
+          <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide ml-1">Origen</label>
+          <div class="mt-1 flex gap-1.5">
+            <div class="relative flex-1">
+              <i data-lucide="circle-dot" class="w-4 h-4 text-emerald-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="originInput" type="text" autocomplete="off" placeholder="Ej. Nuevo Laredo"
+                class="w-full pl-9 pr-3 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition" />
+              <div id="originDropdown" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-44 overflow-y-auto z-50 custom-scroll"></div>
+            </div>
+            <button type="button" onclick="useCurrentLocation()" title="Usar mi ubicación GPS"
+              class="px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl transition active:scale-95 flex items-center justify-center">
+              <i data-lucide="locate-fixed" class="w-4 h-4"></i>
+            </button>
+            <button type="button" id="pickOriginBtn" onclick="startMapPick('origin')" title="Tocar en el mapa para fijar origen"
+              class="px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-[11px] font-bold transition active:scale-95">
+              🗺
+            </button>
+          </div>
+          <!-- Ciudades rápidas para Origen -->
+          <div class="mt-1.5 flex gap-1 overflow-x-auto pb-0.5 custom-scroll">
+            <button type="button" onclick="quickSetPlace('origin', 'Nuevo Laredo')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[10px] font-bold text-slate-700 border border-slate-200">N. Laredo</button>
+            <button type="button" onclick="quickSetPlace('origin', 'Monterrey')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[10px] font-bold text-slate-700 border border-slate-200">Monterrey</button>
+            <button type="button" onclick="quickSetPlace('origin', 'Reynosa')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[10px] font-bold text-slate-700 border border-slate-200">Reynosa</button>
+            <button type="button" onclick="quickSetPlace('origin', 'Saltillo')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[10px] font-bold text-slate-700 border border-slate-200">Saltillo</button>
+            <button type="button" onclick="quickSetPlace('origin', 'Ciudad de México')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[10px] font-bold text-slate-700 border border-slate-200">CDMX</button>
+          </div>
+        </div>
+
+        <!-- Botón para invertir Origen y Destino -->
+        <div class="flex items-center justify-center -my-1.5">
+          <button type="button" onclick="swapOriginDest()" class="px-3 py-1 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-sm text-[11px] font-bold flex items-center gap-1 transition active:scale-95">
+            ⇄ Invertir ruta
+          </button>
+        </div>
+
+        <div class="relative">
+          <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide ml-1">Destino</label>
+          <div class="mt-1 flex gap-1.5">
+            <div class="relative flex-1">
+              <i data-lucide="map-pin" class="w-4 h-4 text-rose-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="destInput" type="text" autocomplete="off" placeholder="Ej. Ciudad de México"
+                class="w-full pl-9 pr-3 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition" />
+              <div id="destDropdown" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-44 overflow-y-auto z-50 custom-scroll"></div>
+            </div>
+            <button type="button" id="pickDestBtn" onclick="startMapPick('dest')" title="Tocar en el mapa para fijar destino"
+              class="px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-[11px] font-bold transition active:scale-95">
+              🗺
+            </button>
+          </div>
+          <!-- Ciudades rápidas para Destino -->
+          <div class="mt-1.5 flex gap-1 overflow-x-auto pb-0.5 custom-scroll">
+            <button type="button" onclick="quickSetPlace('dest', 'Veracruz')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-[10px] font-bold text-slate-700 border border-slate-200">Veracruz</button>
+            <button type="button" onclick="quickSetPlace('dest', 'Tampico')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-[10px] font-bold text-slate-700 border border-slate-200">Tampico</button>
+            <button type="button" onclick="quickSetPlace('dest', 'San Luis Potosí')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-[10px] font-bold text-slate-700 border border-slate-200">SLP</button>
+            <button type="button" onclick="quickSetPlace('dest', 'Guadalajara')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-[10px] font-bold text-slate-700 border border-slate-200">GDL</button>
+            <button type="button" onclick="quickSetPlace('dest', 'Ciudad de México')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-[10px] font-bold text-slate-700 border border-slate-200">CDMX</button>
+            <button type="button" onclick="quickSetPlace('dest', 'Cancún')" class="shrink-0 px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-[10px] font-bold text-slate-700 border border-slate-200">Cancún</button>
+          </div>
+        </div>
+
+        <!-- Historial de últimas 3 rutas usadas -->
+        <div id="recentRoutesBox" class="hidden space-y-1">
+          <div class="text-[10px] font-bold text-slate-400 uppercase">Últimas rutas</div>
+          <div id="recentRoutesList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <datalist id="citiesList"></datalist>
+      </div>
+
+      <!-- Selector rápido de tipo de carretera (Casetas) -->
+      <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-2.5 space-y-1.5">
+        <div class="text-[10px] font-bold text-slate-500 uppercase">Tipo de carretera / Casetas</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" onclick="selectTollMode('cuota')" id="toll-cuota" class="py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 text-white transition">Cuota</button>
+          <button type="button" onclick="selectTollMode('mixto')" id="toll-mixto" class="py-1.5 text-[11px] font-bold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition">Mixto</button>
+          <button type="button" onclick="selectTollMode('libre')" id="toll-libre" class="py-1.5 text-[11px] font-bold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition">Libre ($0)</button>
+        </div>
+        <input type="hidden" id="tollMode" value="cuota" />
+      </div>
+
+      </div><!-- Fin cabecera dentro de Ruta -->
+
+      <!-- PESTAÑA: AUTO -->
+      <div id="tab-auto" class="hidden space-y-4">
+      <!-- Configuración del vehículo -->
+      <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+            <i data-lucide="car" class="w-4 h-4 text-slate-500"></i>
+            Vehículo y combustible
+          </span>
+          <!-- Selector de cilindros -->
+          <div class="inline-flex bg-white p-0.5 rounded-lg border border-slate-200">
+            <button type="button" onclick="selectCylinders('V4')" id="cyl-V4" class="px-2 py-1 text-[11px] font-bold rounded-md transition">V4</button>
+            <button type="button" onclick="selectCylinders('V6')" id="cyl-V6" class="px-2 py-1 text-[11px] font-bold rounded-md transition">V6</button>
+            <button type="button" onclick="selectCylinders('V8')" id="cyl-V8" class="px-2 py-1 text-[11px] font-bold rounded-md transition">V8</button>
+          </div>
+        </div>
+
+        <!-- Marca, Tipo y Modelo en botones independientes -->
+        <div class="space-y-2.5">
+          <div>
+            <label class="text-[10px] font-semibold text-slate-500 uppercase">Tipo de vehículo</label>
+            <div id="vehicleTypeButtons" class="mt-1 flex flex-wrap gap-1.5">
+              <button type="button" onclick="selectVehicleType('all')" data-type="all" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition">Todos</button>
+              <button type="button" onclick="selectVehicleType('compacto')" data-type="compacto" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition">Compacto</button>
+              <button type="button" onclick="selectVehicleType('sedan')" data-type="sedan" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition">Sedán</button>
+              <button type="button" onclick="selectVehicleType('suv')" data-type="suv" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition">SUV</button>
+              <button type="button" onclick="selectVehicleType('pickup')" data-type="pickup" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition">Pickup</button>
+              <button type="button" onclick="selectVehicleType('van')" data-type="van" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition">Van</button>
+            </div>
+            <input type="hidden" id="vehicleType" value="all" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] font-semibold text-slate-500 uppercase">Marca</label>
+              <button type="button" id="toggleMakeBtn" onclick="toggleVehicleMenu('make')"
+                class="mt-1 w-full px-2.5 py-2 text-[11px] font-bold rounded-xl border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-1 transition">
+                <span id="selectedMakeLabel" class="truncate">Todas</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              </button>
+              <input type="hidden" id="vehicleMake" value="all" />
+            </div>
+
+            <div>
+              <label class="text-[10px] font-semibold text-slate-500 uppercase">Modelo</label>
+              <button type="button" id="toggleModelBtn" onclick="toggleVehicleMenu('model')"
+                class="mt-1 w-full px-2.5 py-2 text-[11px] font-bold rounded-xl border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-1 transition">
+                <span id="selectedModelLabel" class="truncate">Personalizado</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              </button>
+              <input type="hidden" id="vehicleBrand" value="custom" />
+            </div>
+          </div>
+
+          <!-- Lista desplegable independiente para Marca -->
+          <div id="vehicleMakePanel" class="hidden p-2 rounded-xl bg-white border border-slate-200 shadow-sm max-h-40 overflow-y-auto custom-scroll">
+            <div id="vehicleMakeButtons" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- Lista desplegable independiente para Modelo -->
+          <div id="vehicleModelPanel" class="hidden p-2 rounded-xl bg-white border border-slate-200 shadow-sm max-h-40 overflow-y-auto custom-scroll">
+            <div id="vehicleModelButtons" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[10px] font-semibold text-slate-500 uppercase">Combustible</label>
+            <select id="fuelType" class="mt-0.5 w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="magna">Magna</option>
+              <option value="premium">Premium</option>
+              <option value="diesel">Diésel</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-500 uppercase">Precio ($/L)</label>
+            <input id="fuelPriceInput" type="number" min="10" max="50" step="0.1"
+              class="mt-0.5 w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-500 uppercase">Tanque (L)</label>
+            <input id="tankCapacity" type="number" min="20" max="1000" step="1"
+              class="mt-0.5 w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-500 uppercase">Rendimiento (km/L)</label>
+            <input id="efficiency" type="number" min="1" max="40" step="0.1"
+              class="mt-0.5 w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-500 uppercase">Reserva (km)</label>
+            <input id="reserveKm" type="number" min="20" max="250" step="5"
+              class="mt-0.5 w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-500 uppercase">Tanque actual</label>
+            <select id="initialTankPct" class="mt-0.5 w-full px-2.5 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="1">Lleno (100%)</option>
+              <option value="0.75">3/4 (75%)</option>
+              <option value="0.5">1/2 (50%)</option>
+              <option value="0.25">1/4 (25%)</option>
+            </select>
+          </div>
+        </div>
+        <!-- Opciones de viaje: redondo, pasajeros, A/C y hora de salida -->
+        <div class="pt-2 border-t border-slate-200/80 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+              <input id="roundTrip" type="checkbox" class="w-4 h-4 accent-emerald-600 rounded" />
+              Viaje redondo
+            </label>
+            <div class="flex items-center gap-1.5">
+              <label class="text-[10px] font-semibold text-slate-500 uppercase">Pasajeros</label>
+              <input id="passengers" type="number" min="1" max="20" value="1"
+                class="w-14 px-2 py-1 text-xs font-bold text-center bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer select-none">
+              <input id="heavyLoadAc" type="checkbox" class="w-4 h-4 accent-sky-600 rounded" />
+              A/C + carga (+10% consumo)
+            </label>
+            <div class="flex items-center gap-1.5">
+              <label class="text-[10px] font-semibold text-slate-500 uppercase">Salida</label>
+              <input id="departureTime" type="time"
+                class="px-2 py-1 text-[11px] font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mi garaje (restaurado y visible) -->
+      <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+            <i data-lucide="garage" class="w-4 h-4 text-emerald-600"></i>
+            Mi garaje
+          </span>
+          <button type="button" onclick="saveVehicleToGarage()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg transition active:scale-95">
+            + Guardar vehículo actual
+          </button>
+        </div>
+        <div id="garageList" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      </div><!-- Fin PESTAÑA: AUTO -->
+
+      <!-- Botones principales -->
+      <div class="flex gap-2">
+        <button onclick="calculateRoute()" class="flex-1 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow-md active:scale-[0.98] transition flex items-center justify-center gap-2">
+          <i data-lucide="navigation" class="w-4 h-4"></i>
+          Calcular ruta
+        </button>
+        <button onclick="saveCurrentRoute()" title="Guardar ruta en favoritos" class="px-3 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl transition active:scale-95">
+          <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
+        </button>
+        <button onclick="shareWhatsApp()" title="Compartir resumen por WhatsApp" class="px-3 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl transition active:scale-95">
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Resumen de ruta -->
+      <div id="summaryCard" class="hidden bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-3.5 shadow-lg space-y-2.5">
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-white/10 rounded-xl p-2">
+            <div class="text-[10px] text-slate-300 uppercase font-semibold">Distancia</div>
+            <div id="sumDistance" class="text-sm font-extrabold">-- km</div>
+          </div>
+          <div class="bg-white/10 rounded-xl p-2">
+            <div class="text-[10px] text-slate-300 uppercase font-semibold">Tiempo</div>
+            <div id="sumTime" class="text-sm font-extrabold">--</div>
+          </div>
+          <div class="bg-white/10 rounded-xl p-2">
+            <div class="text-[10px] text-slate-300 uppercase font-semibold">Gas + Casetas</div>
+            <div id="sumTotal" class="text-sm font-extrabold text-emerald-400">$--</div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-300 px-1">
+          <span id="sumFuelDetail">Gas: $--</span>
+          <span id="sumTollsDetail">Casetas: $--</span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-emerald-300 bg-white/5 px-2.5 py-1.5 rounded-lg">
+          <span id="sumTanksDetail">Tanques necesarios: --</span>
+          <span id="sumSafetyMargin">Reserva mín: --</span>
+        </div>
+        <!-- ETA y alerta de manejo nocturno -->
+        <div id="sumEtaRow" class="flex items-center justify-between text-[11px] text-sky-200 bg-sky-500/10 border border-sky-400/20 px-2.5 py-1.5 rounded-lg">
+          <span id="sumEtaText">Llegada aprox: --:--</span>
+          <span id="sumNightBadge" class="hidden px-1.5 py-0.5 rounded bg-indigo-500/40 text-indigo-100 text-[10px] font-bold">🌙 Manejo nocturno</span>
+        </div>
+        <!-- Clima en destino (Open-Meteo en vivo) -->
+        <div id="sumWeatherRow" class="hidden flex items-center justify-between text-[11px] text-amber-100 bg-white/5 px-2.5 py-1.5 rounded-lg">
+          <span id="sumWeatherText">Clima destino: cargando...</span>
+          <span id="sumWeatherTemp" class="font-bold">--°C</span>
+        </div>
+        <!-- Calculadora de TAG / casetas -->
+        <div id="sumTagRow" class="flex items-center justify-between text-[11px] text-slate-200 bg-white/5 px-2.5 py-1.5 rounded-lg">
+          <span id="sumTagText">TAG sugerido: $--</span>
+          <span id="sumCashText" class="text-slate-300">Efectivo resp.: $--</span>
+        </div>
+        <div id="sumPerPerson" class="hidden text-center text-xs font-bold bg-emerald-500/20 text-emerald-300 py-1.5 rounded-lg border border-emerald-400/30">
+          Por persona: $--
+        </div>
+        <!-- Botones para abrir en Google Maps o Waze -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <a id="btnOpenGoogleMaps" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" onclick="return prepareExternalNav('gmaps')"
+            class="py-2 px-2.5 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+            <i data-lucide="map" class="w-3.5 h-3.5 text-emerald-300"></i>
+            Google Maps
+          </a>
+          <a id="btnOpenWaze" href="https://waze.com/ul" target="_blank" rel="noopener noreferrer" onclick="return prepareExternalNav('waze')"
+            class="py-2 px-2.5 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+            <i data-lucide="compass" class="w-3.5 h-3.5 text-sky-300"></i>
+            Waze
+          </a>
+        </div>
+      </div>
+
+      <!-- PESTAÑA: PARADAS -->
+      <div id="tab-paradas" class="hidden space-y-4">
+      <!-- Paradas sugeridas -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+            <i data-lucide="fuel" class="w-3.5 h-3.5 text-emerald-600"></i>
+            Paradas sugeridas
+          </h2>
+          <div class="flex items-center gap-2 text-[10px] font-semibold text-slate-500">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Recomendada</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-orange-500"></span> En ruta</span>
+          </div>
+        </div>
+        <div id="stopsList" class="space-y-2 text-xs text-slate-500">
+          Calcula una ruta para ver tus paradas recomendadas.
+        </div>
+      </div>
+
+      <!-- Incidentes y tráfico -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-500"></i>
+            Incidentes y obras en ruta
+          </h2>
+          <button type="button" onclick="refreshLiveTraffic()" class="text-[10px] font-bold text-emerald-700 hover:underline flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i> Actualizar
+          </button>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-slate-500 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5">
+          <span id="trafficUpdatedAt">Última actualización: ahora</span>
+          <span class="font-semibold text-amber-600">En vivo + simulado</span>
+        </div>
+        <!-- Accesos directos a reportes oficiales en tiempo real (México) -->
+        <div class="grid grid-cols-3 gap-1.5">
+          <a id="liveTrafficMapsBtn" href="https://www.google.com/maps/@23.5,-100.2,6z/data=!5m1!1e1" target="_blank" rel="noopener noreferrer"
+            class="py-1.5 px-2 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg text-[10px] font-bold text-center transition">
+            🚦 Tráfico Maps
+          </a>
+          <a href="https://x.com/CAPUFE" target="_blank" rel="noopener noreferrer"
+            class="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-lg text-[10px] font-bold text-center transition">
+            🛣 @CAPUFE
+          </a>
+          <a href="https://x.com/GN_Carreteras" target="_blank" rel="noopener noreferrer"
+            class="py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[10px] font-bold text-center transition">
+            🚨 GN Carreteras
+          </a>
+        </div>
+        <!-- Reportar accidente u obra en el momento -->
+        <div class="flex gap-1.5">
+          <button type="button" onclick="addLiveReport('accident')" class="flex-1 py-1.5 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold transition">
+            + Reportar accidente
+          </button>
+          <button type="button" onclick="addLiveReport('roadwork')" class="flex-1 py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[10px] font-bold transition">
+            + Reportar obra
+          </button>
+        </div>
+        <div id="liveReportsList" class="space-y-1.5"></div>
+        <div id="incidentsList" class="space-y-1.5 text-xs text-slate-500"></div>
+      </div>
+
+      <!-- Rutas guardadas -->
+      <div id="savedRoutesSection" class="hidden space-y-2">
+        <h2 class="text-xs font-extrabold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+          <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-500"></i>
+          Rutas guardadas
+        </h2>
+        <div id="savedRoutesList" class="space-y-1.5"></div>
+      </div>
+
+      <!-- Emergencias en carretera -->
+      <div class="pt-2 border-t border-slate-100">
+        <div class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">Emergencias en carretera (México)</div>
+        <div class="grid grid-cols-2 gap-2">
+          <a href="tel:074" class="py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
+            074 Ángeles Verdes
+          </a>
+          <a href="tel:911" class="py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="siren" class="w-3.5 h-3.5"></i>
+            911 Emergencias
+          </a>
+        </div>
+      </div>
+      </div><!-- Fin PESTAÑA: PARADAS -->
+    </div>
+  </aside>
+
+  <!-- Notificación tipo toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[1200] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Firebase SDK (Cloud Sync automático) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'rutagas-mx-default';
+    let db = null;
+    let currentUser = null;
+    let syncTimer = null;
+
+    async function initCloudSync() {
+      if (typeof __firebase_config === 'undefined') return;
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (currentUser) {
+          await loadFromCloud();
+        }
+      } catch (e) {
+        console.warn('Cloud sync no disponible en este entorno:', e);
+      }
+    }
+
+    async function loadFromCloud() {
+      if (!db || !currentUser) return;
+      try {
+        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'rutagas', 'backup');
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        const data = snap.data();
+
+        if (data.state) localStorage.setItem('rutagas_mx_state_v3', JSON.stringify(data.state));
+        if (Array.isArray(data.garage)) {
+          localStorage.setItem('rutagas_mx_garage_v1', JSON.stringify(data.garage));
+          if (typeof window.garageMemory !== 'undefined') window.garageMemory = data.garage;
+        }
+        if (Array.isArray(data.savedRoutes)) localStorage.setItem('rutagas_mx_saved_routes_v1', JSON.stringify(data.savedRoutes));
+        if (Array.isArray(data.recentRoutes)) localStorage.setItem('rutagas_mx_recent_routes_v1', JSON.stringify(data.recentRoutes));
+        if (Array.isArray(data.liveReports)) localStorage.setItem('rutagas_mx_live_reports_v1', JSON.stringify(data.liveReports));
+
+        if (typeof window.loadState === 'function') window.loadState();
+        if (typeof window.renderGarage === 'function') window.renderGarage();
+        if (typeof window.renderSavedRoutes === 'function') window.renderSavedRoutes();
+        if (typeof window.renderRecentRoutes === 'function') window.renderRecentRoutes();
+        if (typeof window.renderLiveReports === 'function') window.renderLiveReports();
+      } catch (e) {
+        console.warn('No se pudo leer de la nube:', e);
+      }
+    }
+
+    window.scheduleCloudSave = function() {
+      if (!db || !currentUser) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(async () => {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'rutagas', 'backup');
+          const safeParse = (k, fallback) => {
+            try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch (e) { return fallback; }
+          };
+          await setDoc(ref, {
+            state: safeParse('rutagas_mx_state_v3', null),
+            garage: typeof window.getGarage === 'function' ? window.getGarage() : safeParse('rutagas_mx_garage_v1', []),
+            savedRoutes: safeParse('rutagas_mx_saved_routes_v1', []),
+            recentRoutes: safeParse('rutagas_mx_recent_routes_v1', []),
+            liveReports: safeParse('rutagas_mx_live_reports_v1', []),
+            updatedAt: Date.now()
+          }, { merge: true });
+        } catch (e) {
+          console.warn('No se pudo guardar en la nube:', e);
+        }
+      }, 600);
+    };
+
+    window.addEventListener('load', () => {
+      setTimeout(initCloudSync, 400);
+    });
+  </script>
+
+  <script>
+    // ========================================================================
+    // 1. CONSTANTES, PRECIOS Y CIUDADES DE MÉXICO
+    // ========================================================================
+    const STORAGE_KEY = 'rutagas_mx_state_v3';
+    const SAVED_ROUTES_KEY = 'rutagas_mx_saved_routes_v1';
+    const GARAGE_KEY = 'rutagas_mx_garage_v1';
+    const LIVE_REPORTS_KEY = 'rutagas_mx_live_reports_v1';
+    const RECENT_ROUTES_KEY = 'rutagas_mx_recent_routes_v1';
+    const FUEL_PRICES = {
+      magna: { name: 'Magna', price: 24.20 },
+      premium: { name: 'Premium', price: 26.50 },
+      diesel: { name: 'Diésel', price: 25.80 }
+    };
+
+    // Base de datos de vehículos populares en México separados por Marca, Tipo y Modelo
+    const VEHICLE_PRESETS = {
+      nissan_versa: { make: 'Nissan', model: 'Versa', label: 'Nissan Versa', type: 'sedan', cylinders: 'V4', tank: 41, eff: 16.5, fuel: 'magna' },
+      nissan_sentra: { make: 'Nissan', model: 'Sentra', label: 'Nissan Sentra', type: 'sedan', cylinders: 'V4', tank: 47, eff: 15.2, fuel: 'magna' },
+      nissan_xtrail: { make: 'Nissan', model: 'X-Trail', label: 'Nissan X-Trail', type: 'suv', cylinders: 'V4', tank: 55, eff: 12.8, fuel: 'magna' },
+      nissan_np300: { make: 'Nissan', model: 'NP300 / Frontier', label: 'Nissan NP300', type: 'pickup', cylinders: 'V4', tank: 80, eff: 10.5, fuel: 'magna' },
+      chevrolet_aveo: { make: 'Chevrolet', model: 'Aveo', label: 'Chevrolet Aveo', type: 'compacto', cylinders: 'V4', tank: 45, eff: 15.8, fuel: 'magna' },
+      chevrolet_onix: { make: 'Chevrolet', model: 'Onix', label: 'Chevrolet Onix', type: 'sedan', cylinders: 'V4', tank: 44, eff: 16.8, fuel: 'magna' },
+      chevrolet_tracker: { make: 'Chevrolet', model: 'Tracker', label: 'Chev. Tracker', type: 'suv', cylinders: 'V4', tank: 44, eff: 14.2, fuel: 'magna' },
+      chevrolet_suburban: { make: 'Chevrolet', model: 'Suburban / Tahoe', label: 'Chev. Suburban', type: 'suv', cylinders: 'V8', tank: 106, eff: 7.2, fuel: 'premium' },
+      chevrolet_silverado: { make: 'Chevrolet', model: 'Silverado', label: 'Chev. Silverado', type: 'pickup', cylinders: 'V8', tank: 98, eff: 7.8, fuel: 'magna' },
+      ford_f150: { make: 'Ford', model: 'F-150 / Lobo', label: 'Ford F-150 / Lobo', type: 'pickup', cylinders: 'V6', tank: 98, eff: 8.6, fuel: 'magna' },
+      ford_ranger: { make: 'Ford', model: 'Ranger', label: 'Ford Ranger', type: 'pickup', cylinders: 'V4', tank: 80, eff: 10.2, fuel: 'magna' },
+      ford_explorer: { make: 'Ford', model: 'Explorer', label: 'Ford Explorer', type: 'suv', cylinders: 'V6', tank: 73, eff: 9.8, fuel: 'premium' },
+      ford_transit: { make: 'Ford', model: 'Transit', label: 'Ford Transit', type: 'van', cylinders: 'V4', tank: 80, eff: 9.2, fuel: 'diesel' },
+      toyota_corolla: { make: 'Toyota', model: 'Corolla', label: 'Toyota Corolla', type: 'sedan', cylinders: 'V4', tank: 50, eff: 17.2, fuel: 'magna' },
+      toyota_rav4: { make: 'Toyota', model: 'RAV4', label: 'Toyota RAV4', type: 'suv', cylinders: 'V4', tank: 55, eff: 13.8, fuel: 'magna' },
+      toyota_tacoma: { make: 'Toyota', model: 'Tacoma', label: 'Toyota Tacoma', type: 'pickup', cylinders: 'V6', tank: 80, eff: 9.0, fuel: 'magna' },
+      toyota_hilux: { make: 'Toyota', model: 'Hilux', label: 'Toyota Hilux', type: 'pickup', cylinders: 'V4', tank: 80, eff: 10.8, fuel: 'diesel' },
+      toyota_hiace: { make: 'Toyota', model: 'Hiace', label: 'Toyota Hiace', type: 'van', cylinders: 'V6', tank: 70, eff: 8.8, fuel: 'magna' },
+      honda_civic: { make: 'Honda', model: 'Civic', label: 'Honda Civic', type: 'sedan', cylinders: 'V4', tank: 47, eff: 16.0, fuel: 'magna' },
+      honda_crv: { make: 'Honda', model: 'CR-V', label: 'Honda CR-V', type: 'suv', cylinders: 'V4', tank: 53, eff: 13.5, fuel: 'magna' },
+      mazda_3: { make: 'Mazda', model: 'Mazda 3', label: 'Mazda 3', type: 'sedan', cylinders: 'V4', tank: 51, eff: 14.8, fuel: 'magna' },
+      mazda_cx5: { make: 'Mazda', model: 'CX-5', label: 'Mazda CX-5', type: 'suv', cylinders: 'V4', tank: 56, eff: 12.8, fuel: 'magna' },
+      vw_jetta: { make: 'Volkswagen', model: 'Jetta', label: 'VW Jetta', type: 'sedan', cylinders: 'V4', tank: 50, eff: 16.2, fuel: 'premium' },
+      vw_tiguan: { make: 'Volkswagen', model: 'Tiguan', label: 'VW Tiguan', type: 'suv', cylinders: 'V4', tank: 58, eff: 12.5, fuel: 'premium' },
+      ram_1500: { make: 'RAM', model: '1500', label: 'RAM 1500', type: 'pickup', cylinders: 'V8', tank: 98, eff: 7.4, fuel: 'magna' },
+      jeep_grand_cherokee: { make: 'Jeep', model: 'Grand Cherokee', label: 'Jeep Grand Cherokee', type: 'suv', cylinders: 'V6', tank: 93, eff: 8.8, fuel: 'premium' },
+      kia_rio: { make: 'KIA', model: 'Rio / K3', label: 'KIA Rio / K3', type: 'compacto', cylinders: 'V4', tank: 45, eff: 16.0, fuel: 'magna' },
+      kia_sportage: { make: 'KIA', model: 'Sportage', label: 'KIA Sportage', type: 'suv', cylinders: 'V4', tank: 54, eff: 12.8, fuel: 'magna' },
+      nissan_march: { make: 'Nissan', model: 'March', label: 'Nissan March', type: 'compacto', cylinders: 'V4', tank: 41, eff: 17.5, fuel: 'magna' },
+      nissan_kicks: { make: 'Nissan', model: 'Kicks', label: 'Nissan Kicks', type: 'suv', cylinders: 'V4', tank: 41, eff: 15.0, fuel: 'magna' },
+      nissan_altima: { make: 'Nissan', model: 'Altima', label: 'Nissan Altima', type: 'sedan', cylinders: 'V4', tank: 61, eff: 14.5, fuel: 'premium' },
+      chevrolet_captiva: { make: 'Chevrolet', model: 'Captiva', label: 'Chev. Captiva', type: 'suv', cylinders: 'V4', tank: 52, eff: 12.2, fuel: 'magna' },
+      chevrolet_colorado: { make: 'Chevrolet', model: 'Colorado', label: 'Chev. Colorado', type: 'pickup', cylinders: 'V6', tank: 80, eff: 9.2, fuel: 'magna' },
+      ford_maverick: { make: 'Ford', model: 'Maverick', label: 'Ford Maverick', type: 'pickup', cylinders: 'V4', tank: 62, eff: 12.5, fuel: 'magna' },
+      ford_escape: { make: 'Ford', model: 'Escape', label: 'Ford Escape', type: 'suv', cylinders: 'V4', tank: 57, eff: 13.5, fuel: 'magna' },
+      toyota_yaris: { make: 'Toyota', model: 'Yaris', label: 'Toyota Yaris', type: 'compacto', cylinders: 'V4', tank: 42, eff: 17.2, fuel: 'magna' },
+      toyota_highlander: { make: 'Toyota', model: 'Highlander', label: 'Toyota Highlander', type: 'suv', cylinders: 'V6', tank: 68, eff: 10.5, fuel: 'magna' },
+      honda_hrv: { make: 'Honda', model: 'HR-V', label: 'Honda HR-V', type: 'suv', cylinders: 'V4', tank: 50, eff: 14.8, fuel: 'magna' },
+      honda_accord: { make: 'Honda', model: 'Accord', label: 'Honda Accord', type: 'sedan', cylinders: 'V4', tank: 56, eff: 15.2, fuel: 'magna' },
+      mazda_cx30: { make: 'Mazda', model: 'CX-30', label: 'Mazda CX-30', type: 'suv', cylinders: 'V4', tank: 51, eff: 13.8, fuel: 'magna' },
+      vw_virtus: { make: 'Volkswagen', model: 'Virtus', label: 'VW Virtus', type: 'sedan', cylinders: 'V4', tank: 50, eff: 16.5, fuel: 'magna' },
+      vw_taos: { make: 'Volkswagen', model: 'Taos', label: 'VW Taos', type: 'suv', cylinders: 'V4', tank: 50, eff: 14.2, fuel: 'premium' },
+      hyundai_i10: { make: 'Hyundai', model: 'Grand i10', label: 'Hyundai Grand i10', type: 'compacto', cylinders: 'V4', tank: 37, eff: 18.0, fuel: 'magna' },
+      hyundai_tucson: { make: 'Hyundai', model: 'Tucson', label: 'Hyundai Tucson', type: 'suv', cylinders: 'V4', tank: 54, eff: 13.2, fuel: 'magna' },
+      suzuki_swift: { make: 'Suzuki', model: 'Swift', label: 'Suzuki Swift', type: 'compacto', cylinders: 'V4', tank: 37, eff: 19.0, fuel: 'magna' },
+      mg_5: { make: 'MG', model: 'MG5', label: 'MG MG5', type: 'sedan', cylinders: 'V4', tank: 45, eff: 15.2, fuel: 'magna' },
+      kia_seltos: { make: 'KIA', model: 'Seltos', label: 'KIA Seltos', type: 'suv', cylinders: 'V4', tank: 50, eff: 14.0, fuel: 'magna' }
+    };
+
+    const CYLINDER_PRESETS = {
+      V4: { efficiency: 13.5, tank: 50 },
+      V6: { efficiency: 10.0, tank: 65 },
+      V8: { efficiency: 7.5, tank: 85 }
+    };
+
+    // Factor de consumo realista según aerodinámica y peso del tipo de vehículo
+    const VEHICLE_TYPE_FACTORS = {
+      compacto: 0.94,
+      sedan: 0.90,
+      suv: 0.85,
+      pickup: 0.82,
+      van: 0.80
+    };
+
+    const MX_CITIES = {
+      'Nuevo Laredo': [27.4763, -99.5164],
+      'Monterrey': [25.6866, -100.3161],
+      'Saltillo': [25.4383, -100.9737],
+      'Matehuala': [23.6524, -100.6442],
+      'San Luis Potosí': [22.1565, -100.9855],
+      'Querétaro': [20.5888, -100.3899],
+      'Ciudad de México': [19.4326, -99.1332],
+      'Guadalajara': [20.6597, -103.3496],
+      'Tijuana': [32.5149, -117.0382],
+      'Reynosa': [26.0806, -98.2883],
+      'Matamoros': [25.8690, -97.5027],
+      'Tampico': [22.2331, -97.8611],
+      'Torreón': [25.5428, -103.4068],
+      'Chihuahua': [28.6330, -106.0691],
+      'Ciudad Juárez': [31.6904, -106.4245],
+      'Hermosillo': [29.0730, -110.9559],
+      'Culiacán': [24.8091, -107.3940],
+      'Mazatlán': [23.2494, -106.4111],
+      'Aguascalientes': [21.8853, -102.2916],
+      'León': [21.1221, -101.6826],
+      'Puebla': [19.0414, -98.2063],
+      'Veracruz': [19.1738, -96.1342],
+      'Mérida': [20.9674, -89.5926],
+      'Cancún': [21.1619, -86.8515],
+      'Acapulco': [16.8531, -99.8237],
+      'Toluca': [19.2826, -99.6557],
+      'Morelia': [19.7060, -101.1950]
+    };
+
+    // Estado global
+    let map;
+    let baseLayers = {};
+    let currentBaseKey = 'esriStreet';
+    let isDarkTheme = false;
+    let routeGroup = L.layerGroup();
+    let markersGroup = L.layerGroup();
+    let panelOpen = true;
+    let panelMinimized = false;
+    let currentCylinders = 'V6';
+    let customGpsCoords = null;
+    let customDestCoords = null;
+    let mapPickMode = null; // 'origin' | 'dest' | null
+    let lastSummary = null;
+    let garageMemory = null;
+    function safeCreateIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    // ========================================================================
+    // 2. INICIALIZACIÓN DEL MAPA (SOLO ESRI CALLES / SATÉLITE)
+    // ========================================================================
+    function initMap() {
+      map = L.map('map', {
+        zoomControl: false,
+        center: [23.5, -100.2],
+        zoom: 6
+      });
+
+      L.control.zoom({ position: 'topright' }).addTo(map);
+
+      baseLayers.esriStreet = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        { attribution: 'Tiles © Esri', maxZoom: 19 }
+      );
+
+      baseLayers.esriSat = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { attribution: 'Tiles © Esri', maxZoom: 19 }
+      );
+
+      routeGroup.addTo(map);
+      markersGroup.addTo(map);
+
+      populateCitiesDatalist();
+      setupCustomAutocomplete('originInput', 'originDropdown', true);
+      setupCustomAutocomplete('destInput', 'destDropdown', false);
+      setupMobileSheetGesture();
+      loadState();
+      renderSavedRoutes();
+      renderRecentRoutes();
+      renderGarage();
+      renderLiveReports();
+      bindAutoSave();
+
+      // Permitir fijar Origen o Destino tocando directamente el mapa
+      map.on('click', e => {
+        if (!mapPickMode) return;
+        const coords = [e.latlng.lat, e.latlng.lng];
+        const label = `Mapa (${coords[0].toFixed(3)}, ${coords[1].toFixed(3)})`;
+        if (mapPickMode === 'origin') {
+          customGpsCoords = coords;
+          document.getElementById('originInput').value = label;
+          showToast('Origen fijado desde el mapa.');
+        } else {
+          customDestCoords = coords;
+          document.getElementById('destInput').value = label;
+          showToast('Destino fijado desde el mapa.');
+        }
+        mapPickMode = null;
+        updateMapPickButtons();
+        saveState();
+        calculateRoute();
+      });
+
+      baseLayers[currentBaseKey].addTo(map);
+      updateBaseMapButtons();
+      applyDarkFilterToCurrentLayer();
+      safeCreateIcons();
+      calculateRoute(true);
+    }
+
+    function applyDarkFilterToCurrentLayer() {
+      const pane = map ? map.getPane('tilePane') : null;
+      if (!pane) return;
+      pane.classList.toggle('map-dark-tiles', isDarkTheme && currentBaseKey === 'esriStreet');
+    }
+
+    function setupCustomAutocomplete(inputId, dropdownId, isOrigin) {
+      const input = document.getElementById(inputId);
+      const dropdown = document.getElementById(dropdownId);
+      if (!input || !dropdown) return;
+
+      const cities = Object.keys(MX_CITIES);
+      const renderList = () => {
+        const q = input.value.trim().toLowerCase();
+        const matches = cities.filter(c => !q || c.toLowerCase().includes(q)).slice(0, 8);
+        if (matches.length === 0) {
+          dropdown.classList.add('hidden');
+          return;
+        }
+        dropdown.innerHTML = matches.map(city => `
+          <button type="button" class="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-emerald-50 border-b border-slate-100 last:border-0">
+            ${city}
+          </button>
+        `).join('');
+        dropdown.querySelectorAll('button').forEach((btn, idx) => {
+          btn.addEventListener('click', () => {
+            input.value = matches[idx];
+            if (isOrigin) customGpsCoords = null;
+            else customDestCoords = null;
+            dropdown.classList.add('hidden');
+            saveState();
+          });
+        });
+        dropdown.classList.remove('hidden');
+      };
+
+      input.addEventListener('input', renderList);
+      input.addEventListener('focus', renderList);
+      document.addEventListener('click', e => {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+          dropdown.classList.add('hidden');
+        }
+      });
+    }
+
+    function populateCitiesDatalist() {
+      const list = document.getElementById('citiesList');
+      list.innerHTML = Object.keys(MX_CITIES)
+        .map(city => `<option value="${city}"></option>`)
+        .join('');
+    }
+
+    function quickSetPlace(target, city) {
+      if (target === 'origin') {
+        customGpsCoords = null;
+        document.getElementById('originInput').value = city;
+      } else {
+        customDestCoords = null;
+        document.getElementById('destInput').value = city;
+      }
+      saveState();
+      showToast(`${target === 'origin' ? 'Origen' : 'Destino'}: ${city}`);
+    }
+
+    function swapOriginDest() {
+      const oInput = document.getElementById('originInput');
+      const dInput = document.getElementById('destInput');
+      const tempVal = oInput.value;
+      oInput.value = dInput.value;
+      dInput.value = tempVal;
+
+      const tempCoords = customGpsCoords;
+      customGpsCoords = customDestCoords;
+      customDestCoords = tempCoords;
+
+      saveState();
+      if (oInput.value && dInput.value) calculateRoute();
+      showToast('Ruta invertida.');
+    }
+
+    function startMapPick(mode) {
+      mapPickMode = mapPickMode === mode ? null : mode;
+      updateMapPickButtons();
+      if (mapPickMode) {
+        showToast(`Toca el mapa para fijar tu ${mapPickMode === 'origin' ? 'Origen' : 'Destino'}.`);
+        if (window.innerWidth < 640 && !panelMinimized) {
+          setMobileMinimized(true);
+        }
+      }
+    }
+
+    function updateMapPickButtons() {
+      const oBtn = document.getElementById('pickOriginBtn');
+      const dBtn = document.getElementById('pickDestBtn');
+      if (oBtn) {
+        oBtn.className = mapPickMode === 'origin'
+          ? 'px-2.5 bg-emerald-600 text-white border border-emerald-600 rounded-xl text-[11px] font-bold transition'
+          : 'px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-[11px] font-bold transition active:scale-95';
+      }
+      if (dBtn) {
+        dBtn.className = mapPickMode === 'dest'
+          ? 'px-2.5 bg-rose-600 text-white border border-rose-600 rounded-xl text-[11px] font-bold transition'
+          : 'px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-[11px] font-bold transition active:scale-95';
+      }
+    }
+
+    function updateBaseMapButtons() {
+      const btnMap = {
+        esriStreet: document.getElementById('btnMapEsriStreet'),
+        esriSat: document.getElementById('btnMapEsriSat')
+      };
+      Object.entries(btnMap).forEach(([key, btn]) => {
+        if (!btn) return;
+        if (key === currentBaseKey) {
+          btn.className = 'px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white transition';
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition';
+        }
+      });
+    }
+
+    function switchBaseMap(layerKey) {
+      if (!baseLayers[layerKey] || layerKey === currentBaseKey) return;
+      if (map.hasLayer(baseLayers[currentBaseKey])) {
+        map.removeLayer(baseLayers[currentBaseKey]);
+      }
+      currentBaseKey = layerKey;
+      baseLayers[currentBaseKey].addTo(map);
+      updateBaseMapButtons();
+      applyDarkFilterToCurrentLayer();
+      saveState();
+    }
+
+    function toggleMapTheme() {
+      isDarkTheme = !isDarkTheme;
+      const icon = document.getElementById('themeIcon');
+      const label = document.getElementById('themeLabel');
+      applyDarkFilterToCurrentLayer();
+      if (isDarkTheme) {
+        icon.setAttribute('data-lucide', 'sun');
+        icon.classList.replace('text-indigo-600', 'text-amber-500');
+        label.textContent = 'Claro';
+      } else {
+        icon.setAttribute('data-lucide', 'moon');
+        icon.classList.replace('text-amber-500', 'text-indigo-600');
+        label.textContent = 'Oscuro';
+      }
+      safeCreateIcons();
+      saveState();
+    }
+
+    function togglePanel() {
+      const panel = document.getElementById('sidebarPanel');
+      panelOpen = !panelOpen;
+      if (panelOpen && panelMinimized) {
+        setMobileMinimized(false);
+      }
+      panel.classList.toggle('panel-collapsed', !panelOpen);
+      saveState();
+      setTimeout(() => {
+        if (map) map.invalidateSize();
+      }, 320);
+    }
+
+    function switchTab(tabKey) {
+      const tabs = ['ruta', 'auto', 'paradas'];
+      tabs.forEach(t => {
+        const panel = document.getElementById(`tab-${t}`);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (panel) panel.classList.toggle('hidden', t !== tabKey);
+        if (btn) {
+          btn.className = t === tabKey
+            ? 'flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold bg-slate-900 text-white transition'
+            : 'flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+        }
+      });
+      safeCreateIcons();
+    }
+
+    function selectTollMode(mode) {
+      const input = document.getElementById('tollMode');
+      if (input) input.value = mode;
+      ['cuota', 'mixto', 'libre'].forEach(m => {
+        const btn = document.getElementById(`toll-${m}`);
+        if (!btn) return;
+        btn.className = m === mode
+          ? 'py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 text-white transition'
+          : 'py-1.5 text-[11px] font-bold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition';
+      });
+      saveState();
+      if (lastSummary) calculateRoute();
+    }
+
+    function setMobileMinimized(minimized) {
+      const panel = document.getElementById('sidebarPanel');
+      const hint = document.getElementById('mobileHandleHint');
+      const icon = document.getElementById('minIcon');
+      panelMinimized = minimized;
+      panel.classList.toggle('panel-minimized', minimized);
+      if (hint) {
+        hint.textContent = minimized ? 'Desliza arriba para ver ruta' : 'Desliza abajo para minimizar';
+      }
+      if (icon) {
+        icon.setAttribute('data-lucide', minimized ? 'chevron-up' : 'chevron-down');
+        safeCreateIcons();
+      }
+      saveState();
+      setTimeout(() => {
+        if (map) map.invalidateSize();
+      }, 280);
+    }
+
+    function toggleMinimizeMobile() {
+      setMobileMinimized(!panelMinimized);
+    }
+
+    // Gesto táctil en iPhone / Android para deslizar la hoja inferior arriba o abajo
+    function setupMobileSheetGesture() {
+      const handle = document.getElementById('mobileDragHandle');
+      const panel = document.getElementById('sidebarPanel');
+      if (!handle || !panel) return;
+
+      let startY = 0;
+      let deltaY = 0;
+
+      handle.addEventListener('touchstart', e => {
+        if (!e.touches || e.touches.length === 0) return;
+        startY = e.touches[0].clientY;
+        deltaY = 0;
+      }, { passive: true });
+
+      handle.addEventListener('touchmove', e => {
+        if (!e.touches || e.touches.length === 0) return;
+        deltaY = e.touches[0].clientY - startY;
+      }, { passive: true });
+
+      handle.addEventListener('touchend', () => {
+        if (deltaY > 35) {
+          if (!panelMinimized) {
+            setMobileMinimized(true);
+          } else {
+            togglePanel();
+          }
+        } else if (deltaY < -35) {
+          if (panelMinimized) {
+            setMobileMinimized(false);
+          }
+        } else {
+          // Toque simple alterna minimizar/expandir
+          toggleMinimizeMobile();
+        }
+        deltaY = 0;
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'pointer-events-none');
+      el.classList.add('opacity-100');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', 'pointer-events-none');
+        el.classList.remove('opacity-100');
+      }, 2800);
+    }
+
+    // ========================================================================
+    // 3. PERSISTENCIA EN LOCALSTORAGE Y CILINDROS
+    // ========================================================================
+    function stylePillButton(btn, isActive) {
+      if (isActive) {
+        btn.className = 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-slate-900 text-white border-slate-900 shadow-sm transition';
+      } else {
+        btn.className = 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-white text-slate-700 border-slate-200 hover:bg-slate-100 transition';
+      }
+    }
+
+    function toggleVehicleMenu(menu) {
+      const makePanel = document.getElementById('vehicleMakePanel');
+      const modelPanel = document.getElementById('vehicleModelPanel');
+      if (!makePanel || !modelPanel) return;
+
+      if (menu === 'make') {
+        modelPanel.classList.add('hidden');
+        makePanel.classList.toggle('hidden');
+      } else {
+        makePanel.classList.add('hidden');
+        modelPanel.classList.toggle('hidden');
+      }
+    }
+
+    function updateVehicleButtonLabels() {
+      const makeVal = document.getElementById('vehicleMake')?.value || 'all';
+      const makeLabel = document.getElementById('selectedMakeLabel');
+      if (makeLabel) makeLabel.textContent = makeVal === 'all' ? 'Todas' : makeVal;
+
+      const modelVal = document.getElementById('vehicleBrand')?.value || 'custom';
+      const modelLabel = document.getElementById('selectedModelLabel');
+      if (modelLabel) {
+        const preset = VEHICLE_PRESETS[modelVal];
+        modelLabel.textContent = preset ? `${preset.make} ${preset.model}` : 'Personalizado';
+      }
+    }
+
+    function selectVehicleType(type) {
+      document.getElementById('vehicleType').value = type;
+      updateBrandAndModelOptions(false);
+      updateVehicleButtonLabels();
+      updateRangeBadge();
+      saveState();
+    }
+
+    function selectVehicleMake(make) {
+      document.getElementById('vehicleMake').value = make;
+      updateModelOptions(false);
+      updateVehicleButtonLabels();
+      const makePanel = document.getElementById('vehicleMakePanel');
+      if (makePanel) makePanel.classList.add('hidden');
+      saveState();
+    }
+
+    function selectVehicleModel(key) {
+      document.getElementById('vehicleBrand').value = key;
+      applyVehiclePreset();
+      renderModelButtons();
+      updateVehicleButtonLabels();
+      const modelPanel = document.getElementById('vehicleModelPanel');
+      if (modelPanel) modelPanel.classList.add('hidden');
+    }
+
+    function renderTypeButtons() {
+      const selectedType = document.getElementById('vehicleType').value || 'all';
+      document.querySelectorAll('#vehicleTypeButtons button[data-type]').forEach(btn => {
+        stylePillButton(btn, btn.getAttribute('data-type') === selectedType);
+      });
+    }
+
+    function renderMakeButtons(uniqueMakes) {
+      const container = document.getElementById('vehicleMakeButtons');
+      const selectedMake = document.getElementById('vehicleMake').value || 'all';
+      if (!container) return;
+
+      const makes = ['all', ...uniqueMakes];
+      container.innerHTML = makes.map(m => {
+        const label = m === 'all' ? 'Todas' : m;
+        const active = m === selectedMake;
+        const cls = active
+          ? 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-emerald-600 text-white border-emerald-600 shadow-sm transition'
+          : 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-white text-slate-700 border-slate-200 hover:bg-emerald-50 transition';
+        return `<button type="button" onclick="selectVehicleMake('${m.replace(/'/g, "\\'")}')" class="${cls}">${label}</button>`;
+      }).join('');
+    }
+
+    function renderModelButtons() {
+      const container = document.getElementById('vehicleModelButtons');
+      if (!container) return;
+      const selectedType = document.getElementById('vehicleType').value || 'all';
+      const selectedMake = document.getElementById('vehicleMake').value || 'all';
+      const selectedModel = document.getElementById('vehicleBrand').value || 'custom';
+
+      const filtered = Object.entries(VEHICLE_PRESETS).filter(([_, v]) => {
+        const matchType = selectedType === 'all' || v.type === selectedType;
+        const matchMake = selectedMake === 'all' || v.make === selectedMake;
+        return matchType && matchMake;
+      });
+
+      const customActive = selectedModel === 'custom';
+      const customCls = customActive
+        ? 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-slate-900 text-white border-slate-900 shadow-sm transition'
+        : 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-white text-slate-600 border-slate-200 hover:bg-slate-100 transition';
+
+      let html = `<button type="button" onclick="selectVehicleModel('custom')" class="${customCls}">Personalizado</button>`;
+      html += filtered.map(([key, v]) => {
+        const active = key === selectedModel;
+        const cls = active
+          ? 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-sky-600 text-white border-sky-600 shadow-sm transition'
+          : 'px-2.5 py-1.5 text-[11px] font-bold rounded-lg border bg-white text-slate-700 border-slate-200 hover:bg-sky-50 transition';
+        return `<button type="button" onclick="selectVehicleModel('${key}')" class="${cls}">${v.make} ${v.model}</button>`;
+      }).join('');
+
+      container.innerHTML = html;
+    }
+
+    function updateBrandAndModelOptions(preserveValues = false) {
+      const typeInput = document.getElementById('vehicleType');
+      const makeInput = document.getElementById('vehicleMake');
+      const selectedType = typeInput.value || 'all';
+      const prevMake = preserveValues ? makeInput.value : 'all';
+
+      renderTypeButtons();
+
+      const entries = Object.values(VEHICLE_PRESETS).filter(
+        v => selectedType === 'all' || v.type === selectedType
+      );
+      const uniqueMakes = [...new Set(entries.map(v => v.make))].sort();
+
+      if (uniqueMakes.includes(prevMake)) {
+        makeInput.value = prevMake;
+      } else {
+        makeInput.value = 'all';
+      }
+
+      renderMakeButtons(uniqueMakes);
+      updateModelOptions(preserveValues);
+    }
+
+    function updateModelOptions(preserveValues = false) {
+      const selectedType = document.getElementById('vehicleType').value || 'all';
+      const selectedMake = document.getElementById('vehicleMake').value || 'all';
+      const modelInput = document.getElementById('vehicleBrand');
+      const prevModel = preserveValues ? modelInput.value : 'custom';
+
+      const filtered = Object.entries(VEHICLE_PRESETS).filter(([_, v]) => {
+        const matchType = selectedType === 'all' || v.type === selectedType;
+        const matchMake = selectedMake === 'all' || v.make === selectedMake;
+        return matchType && matchMake;
+      });
+
+      const entriesByType = Object.values(VEHICLE_PRESETS).filter(
+        v => selectedType === 'all' || v.type === selectedType
+      );
+      renderMakeButtons([...new Set(entriesByType.map(v => v.make))].sort());
+
+      if (filtered.some(([key]) => key === prevModel)) {
+        modelInput.value = prevModel;
+      } else {
+        modelInput.value = 'custom';
+      }
+
+      renderModelButtons();
+      updateVehicleButtonLabels();
+
+      if (!preserveValues) {
+        saveState();
+      }
+    }
+
+    function applyVehiclePreset() {
+      const key = document.getElementById('vehicleBrand').value;
+      const preset = VEHICLE_PRESETS[key];
+      if (!preset) {
+        saveState();
+        return;
+      }
+      document.getElementById('vehicleType').value = preset.type;
+      document.getElementById('vehicleMake').value = preset.make;
+      selectCylinders(preset.cylinders, true);
+      document.getElementById('tankCapacity').value = preset.tank;
+      document.getElementById('efficiency').value = preset.eff;
+      document.getElementById('fuelType').value = preset.fuel;
+      if (FUEL_PRICES[preset.fuel]) {
+        document.getElementById('fuelPriceInput').value = FUEL_PRICES[preset.fuel].price.toFixed(2);
+      }
+      updateRangeBadge();
+      saveState();
+      showToast(`Cargado: ${preset.label} (${preset.eff} km/L, ${preset.tank} L)`);
+    }
+
+    function applyTypeAdjustment() {
+      saveState();
+      updateRangeBadge();
+    }
+
+    function selectCylinders(cyl, skipSave = false) {
+      currentCylinders = cyl;
+      ['V4', 'V6', 'V8'].forEach(key => {
+        const btn = document.getElementById(`cyl-${key}`);
+        if (!btn) return;
+        if (key === cyl) {
+          btn.className = 'px-2 py-1 text-[11px] font-bold rounded-md bg-slate-900 text-white transition';
+        } else {
+          btn.className = 'px-2 py-1 text-[11px] font-bold rounded-md text-slate-600 hover:bg-slate-100 transition';
+        }
+      });
+
+      if (!skipSave && CYLINDER_PRESETS[cyl]) {
+        document.getElementById('efficiency').value = CYLINDER_PRESETS[cyl].efficiency;
+        document.getElementById('tankCapacity').value = CYLINDER_PRESETS[cyl].tank;
+        updateRangeBadge();
+        saveState();
+      }
+    }
+
+    function updateRangeBadge() {
+      const badge = document.getElementById('rangeBadge');
+      if (!badge) return;
+      const tank = parseFloat(document.getElementById('tankCapacity').value) || 50;
+      const eff = parseFloat(document.getElementById('efficiency').value) || 10;
+      const range = Math.round(tank * eff);
+      badge.textContent = `${range} km`;
+    }
+
+    function saveState() {
+      const state = {
+        origin: document.getElementById('originInput').value,
+        dest: document.getElementById('destInput').value,
+        vehicleMake: document.getElementById('vehicleMake').value,
+        vehicleBrand: document.getElementById('vehicleBrand').value,
+        vehicleType: document.getElementById('vehicleType').value,
+        fuelType: document.getElementById('fuelType').value,
+        fuelPrice: document.getElementById('fuelPriceInput').value,
+        tankCapacity: document.getElementById('tankCapacity').value,
+        efficiency: document.getElementById('efficiency').value,
+        reserveKm: document.getElementById('reserveKm').value,
+        initialTankPct: document.getElementById('initialTankPct').value,
+        roundTrip: document.getElementById('roundTrip').checked,
+        passengers: document.getElementById('passengers').value,
+        heavyLoadAc: document.getElementById('heavyLoadAc')?.checked || false,
+        departureTime: document.getElementById('departureTime')?.value || '',
+        tollMode: document.getElementById('tollMode')?.value || 'cuota',
+        cylinders: currentCylinders,
+        baseMap: currentBaseKey,
+        darkTheme: isDarkTheme,
+        panelMinimized: panelMinimized
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      if (typeof window.scheduleCloudSave === 'function') window.scheduleCloudSave();
+    }
+
+    function loadState() {
+      let state = null;
+      try {
+        state = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      } catch (e) {}
+
+      document.getElementById('originInput').value = state?.origin || 'Nuevo Laredo';
+      document.getElementById('destInput').value = state?.dest || 'Veracruz';
+      document.getElementById('vehicleType').value = state?.vehicleType || 'all';
+      updateBrandAndModelOptions(false);
+      if (state?.vehicleMake) {
+        document.getElementById('vehicleMake').value = state.vehicleMake;
+        updateModelOptions(false);
+      }
+      document.getElementById('vehicleBrand').value = state?.vehicleBrand || 'custom';
+      renderModelButtons();
+      updateVehicleButtonLabels();
+      const fType = state?.fuelType || 'magna';
+      document.getElementById('fuelType').value = fType;
+      document.getElementById('fuelPriceInput').value = state?.fuelPrice || FUEL_PRICES[fType].price.toFixed(2);
+      document.getElementById('tankCapacity').value = state?.tankCapacity || 65;
+      document.getElementById('efficiency').value = state?.efficiency || 10.0;
+      document.getElementById('reserveKm').value = state?.reserveKm || 80;
+      document.getElementById('initialTankPct').value = state?.initialTankPct || '1';
+      document.getElementById('roundTrip').checked = Boolean(state?.roundTrip);
+      document.getElementById('passengers').value = state?.passengers || 1;
+      const acEl = document.getElementById('heavyLoadAc');
+      if (acEl) acEl.checked = Boolean(state?.heavyLoadAc);
+      selectTollMode(state?.tollMode || 'cuota');
+      const depEl = document.getElementById('departureTime');
+      if (depEl) {
+        if (state?.departureTime) {
+          depEl.value = state.departureTime;
+        } else {
+          const now = new Date();
+          depEl.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        }
+      }
+      currentCylinders = state?.cylinders || 'V6';
+      selectCylinders(currentCylinders, true);
+
+      if (state?.baseMap && baseLayers[state.baseMap]) {
+        currentBaseKey = state.baseMap;
+      }
+      if (state?.darkTheme) {
+        isDarkTheme = true;
+        const icon = document.getElementById('themeIcon');
+        const label = document.getElementById('themeLabel');
+        icon.setAttribute('data-lucide', 'sun');
+        icon.classList.replace('text-indigo-600', 'text-amber-500');
+        label.textContent = 'Claro';
+      }
+      if (state?.panelMinimized && window.innerWidth < 640) {
+        setMobileMinimized(true);
+      }
+
+      updateRangeBadge();
+    }
+
+    function bindAutoSave() {
+      const ids = ['originInput', 'destInput', 'vehicleMake', 'vehicleBrand', 'vehicleType', 'fuelType', 'fuelPriceInput', 'tankCapacity', 'efficiency', 'reserveKm', 'initialTankPct', 'roundTrip', 'passengers', 'heavyLoadAc', 'departureTime'];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          if (id === 'originInput') customGpsCoords = null;
+          if (id === 'departureTime' && lastSummary?.oneWayMin) {
+            updateEtaDisplay(lastSummary.oneWayMin);
+          }
+          updateRangeBadge();
+          saveState();
+        });
+        el.addEventListener('change', () => {
+          if (id === 'fuelType' && FUEL_PRICES[el.value]) {
+            document.getElementById('fuelPriceInput').value = FUEL_PRICES[el.value].price.toFixed(2);
+          }
+          if (id === 'departureTime' && lastSummary?.oneWayMin) {
+            updateEtaDisplay(lastSummary.oneWayMin);
+          }
+          updateRangeBadge();
+          saveState();
+        });
+      });
+    }
+
+    // ========================================================================
+    // 4. UBICACIÓN GPS
+    // ========================================================================
+    function useCurrentLocation() {
+      if (!navigator.geolocation) {
+        showToast('Tu dispositivo no soporta GPS.');
+        return;
+      }
+      showToast('Obteniendo ubicación GPS...');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          customGpsCoords = [pos.coords.latitude, pos.coords.longitude];
+          document.getElementById('originInput').value = 'Mi ubicación GPS';
+          saveState();
+          showToast('Ubicación GPS lista.');
+          calculateRoute();
+        },
+        () => {
+          showToast('No se pudo obtener tu ubicación. Revisa los permisos.');
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    // ========================================================================
+    // 5. GEOCODIFICACIÓN Y CÁLCULO DE RUTA (OSRM + RESPALDO)
+    // ========================================================================
+    async function resolvePlace(name, isOrigin = false) {
+      if (isOrigin && (name === 'Mi ubicación GPS' || name.startsWith('Mapa (')) && customGpsCoords) {
+        return { name, coords: customGpsCoords };
+      }
+      if (!isOrigin && name.startsWith('Mapa (') && customDestCoords) {
+        return { name, coords: customDestCoords };
+      }
+      const trimmed = (name || '').trim();
+      if (!trimmed) return null;
+
+      // Coincidencia exacta o sin distinguir mayúsculas
+      const matchKey = Object.keys(MX_CITIES).find(
+        c => c.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (matchKey) {
+        return { name: matchKey, coords: MX_CITIES[matchKey] };
+      }
+
+      // Geocodificación abierta con Nominatim (solo como búsqueda puntual)
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=mx&q=${encodeURIComponent(trimmed)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && data.length > 0) {
+          return {
+            name: trimmed,
+            coords: [parseFloat(data[0].lat), parseFloat(data[0].lon)]
+          };
+        }
+      } catch (e) {}
+
+      return null;
+    }
+
+    function haversineKm(c1, c2) {
+      const toRad = d => (d * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(c2[0] - c1[0]);
+      const dLon = toRad(c2[1] - c1[1]);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(c1[0])) * Math.cos(toRad(c2[0])) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function interpolatePoints(c1, c2, steps = 40) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        pts.push([c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t]);
+      }
+      return pts;
+    }
+
+    function formatDuration(minutes) {
+      const h = Math.floor(minutes / 60);
+      const m = Math.round(minutes % 60);
+      return h > 0 ? `${h}h ${m}m` : `${m}m`;
+    }
+
+    async function calculateRoute(isInitial = false) {
+      const originName = document.getElementById('originInput').value;
+      const destName = document.getElementById('destInput').value;
+
+      const origin = await resolvePlace(originName, true);
+      const dest = await resolvePlace(destName, false);
+
+      if (!origin || !dest) {
+        if (!isInitial) showToast('No se encontró alguna de las ciudades.');
+        return;
+      }
+
+      saveState();
+      routeGroup.clearLayers();
+      markersGroup.clearLayers();
+
+      let coords = [];
+      let distanceKm = 0;
+      let durationMin = 0;
+
+      // Trazar ruta real con OSRM
+      try {
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.coords[1]},${origin.coords[0]};${dest.coords[1]},${dest.coords[0]}?overview=full&geometries=geojson`;
+        const res = await fetch(osrmUrl);
+        const data = await res.json();
+        if (data.routes && data.routes.length > 0) {
+          const r = data.routes[0];
+          coords = r.geometry.coordinates.map(c => [c[1], c[0]]);
+          distanceKm = r.distance / 1000;
+          durationMin = r.duration / 60;
+        }
+      } catch (e) {}
+
+      // Respaldo si OSRM no responde
+      if (coords.length < 2) {
+        coords = interpolatePoints(origin.coords, dest.coords, 60);
+        distanceKm = haversineKm(origin.coords, dest.coords) * 1.18;
+        durationMin = (distanceKm / 85) * 60;
+      }
+
+      // Dibujar tramos coloreados de tráfico simulado
+      const totalSegments = Math.max(1, coords.length - 1);
+      const colors = ['#10b981', '#10b981', '#10b981', '#f59e0b', '#ef4444'];
+      const chunk = Math.max(1, Math.floor(totalSegments / 12));
+
+      for (let i = 0; i < totalSegments; i += chunk) {
+        const slice = coords.slice(i, Math.min(coords.length, i + chunk + 1));
+        const idx = Math.floor(i / chunk);
+        const color = idx === 4 ? '#ef4444' : idx === 3 || idx === 8 ? '#f59e0b' : colors[0];
+        L.polyline(slice, {
+          color,
+          weight: 6,
+          opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round'
+        }).addTo(routeGroup);
+      }
+
+      // Marcadores de Origen y Destino
+      const startIcon = L.divIcon({
+        className: '',
+        html: `<div class="pin-badge w-8 h-8 bg-emerald-600 text-xs">A</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+      const endIcon = L.divIcon({
+        className: '',
+        html: `<div class="pin-badge w-8 h-8 bg-rose-600 text-xs">B</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+
+      L.marker(origin.coords, { icon: startIcon })
+        .bindPopup(`<div class="p-3"><div class="text-[11px] font-bold text-emerald-600 uppercase">Origen</div><div class="text-sm font-bold text-slate-900">${origin.name}</div></div>`)
+        .addTo(markersGroup);
+
+      L.marker(dest.coords, { icon: endIcon })
+        .bindPopup(`<div class="p-3"><div class="text-[11px] font-bold text-rose-600 uppercase">Destino</div><div class="text-sm font-bold text-slate-900">${dest.name}</div><div class="text-[11px] text-slate-600 mt-1">⏱ ${formatDuration(durationMin)} aprox.</div></div>`)
+        .addTo(markersGroup);
+
+      // Etiqueta flotante con las horas aproximadas desplazada a un lado de la ruta (no en el mero medio)
+      const routeLabelPt = coords[Math.floor(coords.length * 0.35)] || origin.coords;
+      const routeTimeBadge = L.divIcon({
+        className: '',
+        html: `<div class="px-2.5 py-1 rounded-full bg-slate-900/95 text-white text-[11px] font-extrabold shadow-lg border border-white/80 whitespace-nowrap">⏱ ${formatDuration(durationMin)}</div>`,
+        iconSize: [96, 26],
+        iconAnchor: [-14, 34]
+      });
+      L.marker(routeLabelPt, { icon: routeTimeBadge, interactive: false }).addTo(routeGroup);
+
+      // Leer configuración actual del vehículo y combustible
+      const tank = Math.max(10, parseFloat(document.getElementById('tankCapacity').value) || 65);
+      const eff = Math.max(1, parseFloat(document.getElementById('efficiency').value) || 10);
+      const reserve = Math.max(10, parseFloat(document.getElementById('reserveKm').value) || 80);
+      const initialTankPct = Math.min(1, Math.max(0.1, parseFloat(document.getElementById('initialTankPct').value) || 1));
+      const fuelKey = document.getElementById('fuelType').value || 'magna';
+      const fuelInfo = FUEL_PRICES[fuelKey] || FUEL_PRICES.magna;
+      const activeFuelPrice = parseFloat(document.getElementById('fuelPriceInput').value) || fuelInfo.price;
+
+      const isRound = document.getElementById('roundTrip').checked;
+      const passengers = Math.max(1, parseInt(document.getElementById('passengers').value, 10) || 1);
+
+      const factor = isRound ? 2 : 1;
+      const totalDist = distanceKm * factor;
+      // Factor realista de carretera mexicana sobre OSRM (tráfico, casetas y paradas)
+      const trafficFactor = 1.18;
+      const estimatedStops = Math.max(0, Math.floor(totalDist / 420));
+      const estimatedRests = Math.max(0, Math.floor((durationMin * factor) / 150));
+      const realOneWayMin = Math.round(durationMin * trafficFactor) + Math.max(0, Math.floor(distanceKm / 420)) * 15 + Math.max(0, Math.floor(durationMin / 150)) * 10;
+      const totalMin = Math.round(durationMin * factor * trafficFactor) + (estimatedStops * 15) + (estimatedRests * 10);
+      // Factor realista de carretera ajustado por tipo de vehículo y modo A/C + carga
+      const vType = document.getElementById('vehicleType').value || 'sedan';
+      const typeFactor = VEHICLE_TYPE_FACTORS[vType] || 0.88;
+      const heavyLoadAc = document.getElementById('heavyLoadAc')?.checked || false;
+      const acFactor = heavyLoadAc ? 0.90 : 1;
+      const realEfficiency = Math.max(1, eff * typeFactor * acFactor);
+      const litersNeeded = totalDist / realEfficiency;
+      const fuelCost = litersNeeded * activeFuelPrice;
+
+      // Autonomía máxima y autonomía segura (nunca bajar del 25% de tanque + reserva)
+      const maxRangeKm = tank * realEfficiency;
+      const minSafetyBufferKm = Math.max(reserve, maxRangeKm * 0.25);
+      const safeLegKm = Math.max(90, maxRangeKm - minSafetyBufferKm);
+      // Primera parada considera el nivel actual del tanque (Lleno, 3/4, 1/2, 1/4)
+      const currentRangeKm = maxRangeKm * initialTankPct;
+      const firstLegKm = currentRangeKm <= minSafetyBufferKm
+        ? 35
+        : Math.max(40, currentRangeKm - minSafetyBufferKm);
+      const tanksCount = (litersNeeded / tank).toFixed(1);
+
+      // Estimación aproximada de casetas en México (~$1.35 MXN/km auto, ~$2.50 MXN/km diésel)
+      const tollMode = document.getElementById('tollMode')?.value || 'cuota';
+      const tollMultiplier = tollMode === 'libre' ? 0 : tollMode === 'mixto' ? 0.5 : 1;
+      const tollRate = fuelKey === 'diesel' ? 2.50 : 1.35;
+      const tollsCost = totalDist * tollRate * tollMultiplier;
+      const grandTotal = fuelCost + tollsCost;
+      const perPerson = grandTotal / passengers;
+
+      // Mostrar resumen
+      document.getElementById('summaryCard').classList.remove('hidden');
+      document.getElementById('sumDistance').textContent = `${Math.round(totalDist)} km`;
+      document.getElementById('sumTime').textContent = formatDuration(totalMin);
+      document.getElementById('sumTotal').textContent = `$${Math.round(grandTotal).toLocaleString('es-MX')}`;
+      document.getElementById('sumFuelDetail').textContent = `${fuelInfo.name} ($${activeFuelPrice.toFixed(2)}): $${Math.round(fuelCost).toLocaleString('es-MX')} (${litersNeeded.toFixed(1)} L)`;
+      document.getElementById('sumTollsDetail').textContent = `Casetas aprox.: $${Math.round(tollsCost).toLocaleString('es-MX')}`;
+      document.getElementById('sumTanksDetail').textContent = `Tanques (${tank}L): ~${tanksCount} tanques`;
+      document.getElementById('sumSafetyMargin').textContent = `Reserva mín: ${Math.round(minSafetyBufferKm)} km`;
+
+      // Calculadora de TAG PASE / IAVE (+15% colchón) y efectivo de respaldo
+      const tagSuggested = Math.ceil((tollsCost * 1.15) / 50) * 50;
+      const cashBackup = Math.max(150, Math.ceil((tollsCost * 0.25) / 50) * 50);
+      const tagEl = document.getElementById('sumTagText');
+      const cashEl = document.getElementById('sumCashText');
+      if (tagEl) tagEl.textContent = `TAG sugerido: $${tagSuggested.toLocaleString('es-MX')}`;
+      if (cashEl) cashEl.textContent = `Efectivo resp.: $${cashBackup.toLocaleString('es-MX')}`;
+
+      // ETA y alerta de manejo nocturno
+      updateEtaDisplay(realOneWayMin);
+
+      // Clima en destino en vivo (Open-Meteo sin API key)
+      fetchDestinationWeather(dest.coords, dest.name);
+
+      const ppEl = document.getElementById('sumPerPerson');
+      if (passengers > 1) {
+        ppEl.classList.remove('hidden');
+        ppEl.textContent = `Por persona (${passengers}): $${Math.round(perPerson).toLocaleString('es-MX')}`;
+      } else {
+        ppEl.classList.add('hidden');
+      }
+
+      // Calcular paradas de gasolina seguras (cargando cuando aún queda >=25% de tanque)
+      const stopsContainer = document.getElementById('stopsList');
+      stopsContainer.innerHTML = '';
+
+      let stopCount = 0;
+      let nextStopKm = firstLegKm;
+
+      while (nextStopKm < distanceKm - 30) {
+        stopCount++;
+        const ratio = Math.min(0.95, nextStopKm / distanceKm);
+        const idx = Math.min(coords.length - 1, Math.floor(ratio * coords.length));
+        const pt = coords[idx];
+        const remainingPct = Math.round((minSafetyBufferKm / maxRangeKm) * 100);
+        const stopLiters = Math.max(10, tank * (1 - minSafetyBufferKm / maxRangeKm));
+        const stopCost = Math.round(stopLiters * activeFuelPrice);
+
+        const stopIcon = L.divIcon({
+          className: '',
+          html: `<div class="pin-badge w-8 h-8 bg-emerald-500 text-xs">⛽</div>`,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16]
+        });
+
+        const gmapsUrl = `https://www.google.com/maps/search/gasolinera/@${pt[0]},${pt[1]},13z`;
+
+        L.marker(pt, { icon: stopIcon })
+          .bindPopup(`
+            <div class="p-3 space-y-2">
+              <div class="text-[11px] font-bold text-emerald-600 uppercase">Parada #${stopCount} recomendada</div>
+              <div class="text-sm font-bold text-slate-900">Km ${Math.round(nextStopKm)} aprox.</div>
+              <p class="text-[11px] text-slate-600 font-semibold">Carga estimada: ~${stopLiters.toFixed(0)} L · ~$${stopCost.toLocaleString('es-MX')} MXN</p>
+              <p class="text-[11px] text-slate-500">Llegas con ~${remainingPct}% de tanque (${Math.round(minSafetyBufferKm)} km de colchón). No llegas en 0.</p>
+              <a href="${gmapsUrl}" target="_blank" rel="noopener" class="block text-center bg-slate-900 text-white text-xs font-bold py-2 rounded-xl hover:bg-slate-800">
+                Abrir gasolineras en Maps
+              </a>
+            </div>
+          `)
+          .addTo(markersGroup);
+
+        // Gasolinera alterna de respaldo (45 km antes por si hay tráfico pesado)
+        const backupKm = Math.max(35, nextStopKm - 45);
+        const backupRatio = backupKm / distanceKm;
+        const bIdx = Math.min(coords.length - 1, Math.floor(backupRatio * coords.length));
+        const bPt = coords[bIdx];
+        const backupMapsUrl = `https://www.google.com/maps/search/gasolinera/@${bPt[0]},${bPt[1]},13z`;
+
+        const altIcon = L.divIcon({
+          className: '',
+          html: `<div class="pin-badge w-7 h-7 bg-orange-500 text-[10px]">⛽+</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        L.marker(bPt, { icon: altIcon })
+          .bindPopup(`
+            <div class="p-3 space-y-2">
+              <div class="text-[11px] font-bold text-orange-600 uppercase">Gasolinera alterna (Plan B)</div>
+              <div class="text-sm font-bold text-slate-900">Km ${Math.round(backupKm)} aprox.</div>
+              <p class="text-[11px] text-slate-500">Opción anticipada por si encuentras tráfico o accidentes adelante.</p>
+              <a href="${backupMapsUrl}" target="_blank" rel="noopener" class="block text-center bg-orange-600 text-white text-xs font-bold py-2 rounded-xl">
+                Ver alterna en Maps
+              </a>
+            </div>
+          `)
+          .addTo(markersGroup);
+
+        stopsContainer.innerHTML += `
+          <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-slate-900">⛽ Parada #${stopCount} — Km ${Math.round(nextStopKm)}</div>
+                <div class="text-[11px] text-slate-600">~${stopLiters.toFixed(0)} L · <strong>~$${stopCost.toLocaleString('es-MX')}</strong> (${fuelInfo.name})</div>
+                <div class="text-[10px] text-slate-500">Llegas con ~${remainingPct}% de tanque</div>
+              </div>
+              <a href="${gmapsUrl}" target="_blank" rel="noopener" class="px-2.5 py-1.5 bg-white text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold hover:bg-emerald-100 whitespace-nowrap">
+                Ver en Maps
+              </a>
+            </div>
+            <div class="flex items-center justify-between text-[11px] bg-orange-50 border border-orange-200/70 rounded-lg px-2 py-1">
+              <span class="text-orange-800 font-medium">⛽+ Alterna por tráfico: Km ${Math.round(backupKm)}</span>
+              <a href="${backupMapsUrl}" target="_blank" rel="noopener" class="text-orange-700 font-bold underline">Maps</a>
+            </div>
+          </div>
+        `;
+
+        nextStopKm += safeLegKm;
+      }
+
+      // Todas las gasolineras sugeridas en ruta (naranja) cada ~45 km para vista pre-trip
+      for (let extraKm = 45; extraKm < distanceKm - 25; extraKm += 45) {
+        const eRatio = extraKm / distanceKm;
+        const eIdx = Math.min(coords.length - 1, Math.floor(eRatio * coords.length));
+        const ePt = coords[eIdx];
+        const eMapsUrl = `https://www.google.com/maps/search/gasolinera/@${ePt[0]},${ePt[1]},13z`;
+
+        const extraIcon = L.divIcon({
+          className: '',
+          html: `<div class="pin-badge w-6 h-6 bg-orange-500 text-[10px]">⛽</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+
+        L.marker(ePt, { icon: extraIcon })
+          .bindPopup(`
+            <div class="p-3 space-y-2">
+              <div class="text-[11px] font-bold text-orange-600 uppercase">Gasolinera en ruta (disponible)</div>
+              <div class="text-sm font-bold text-slate-900">Km ${Math.round(extraKm)} aprox.</div>
+              <p class="text-[11px] text-slate-500">Estación de referencia sobre la carretera. Toca abajo para ver todas las estaciones reales cercanas.</p>
+              <a href="${eMapsUrl}" target="_blank" rel="noopener" class="block text-center bg-orange-600 text-white text-xs font-bold py-2 rounded-xl">
+                Ver todas en Google Maps
+              </a>
+            </div>
+          `)
+          .addTo(markersGroup);
+      }
+
+      // Parada sugerida de descanso cada ~2.5 horas
+      if (durationMin >= 150) {
+        const restRatio = 150 / durationMin;
+        const rIdx = Math.min(coords.length - 1, Math.floor(restRatio * coords.length));
+        const rPt = coords[rIdx];
+        const restMapsUrl = `https://www.google.com/maps/search/restaurante+descanso/@${rPt[0]},${rPt[1]},13z`;
+
+        const restIcon = L.divIcon({
+          className: '',
+          html: `<div class="pin-badge w-7 h-7 bg-sky-500 text-xs">☕</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        L.marker(rPt, { icon: restIcon })
+          .bindPopup(`
+            <div class="p-3 space-y-2">
+              <div class="text-[11px] font-bold text-sky-600 uppercase">Descanso sugerido</div>
+              <div class="text-sm font-bold text-slate-900">~2 h 30 min de manejo</div>
+              <a href="${restMapsUrl}" target="_blank" rel="noopener" class="block text-center bg-sky-600 text-white text-xs font-bold py-2 rounded-xl">
+                Ver comida / descanso
+              </a>
+            </div>
+          `)
+          .addTo(markersGroup);
+
+        stopsContainer.innerHTML += `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/80">
+            <div>
+              <div class="text-xs font-bold text-slate-900">☕ Descanso sugerido (~2.5 h)</div>
+              <div class="text-[11px] text-slate-600">Km ${Math.round(distanceKm * restRatio)} aprox.</div>
+            </div>
+            <a href="${restMapsUrl}" target="_blank" rel="noopener" class="px-2.5 py-1.5 bg-white text-sky-700 border border-sky-200 rounded-lg text-[11px] font-bold hover:bg-sky-100 whitespace-nowrap">
+              Ver sitios
+            </a>
+          </div>
+        `;
+      }
+
+      if (stopCount === 0 && durationMin < 150) {
+        stopsContainer.innerHTML = `<div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium">✅ Llegas sin necesidad de recargar gasolina (te alcanza tu tanque).</div>`;
+      }
+
+      // Incidentes simulados sobre la ruta
+      const incidents = [
+        { ratio: 0.28, icon: '🚧', bg: 'bg-amber-500', title: 'Obras viales', desc: 'Reducción de carril. Precaución.' },
+        { ratio: 0.42, icon: '⚠️', bg: 'bg-rose-500', title: 'Accidente reportado', desc: 'Tráfico lento en este tramo (~15 min).' },
+        { ratio: 0.70, icon: '💵', bg: 'bg-indigo-500', title: 'Caseta de cobro', desc: 'Acepta TAG y efectivo.' }
+      ];
+
+      const incidentsContainer = document.getElementById('incidentsList');
+      incidentsContainer.innerHTML = '';
+
+      incidents.forEach(inc => {
+        const idx = Math.min(coords.length - 1, Math.floor(inc.ratio * coords.length));
+        const pt = coords[idx];
+        const incIcon = L.divIcon({
+          className: '',
+          html: `<div class="pin-badge w-7 h-7 ${inc.bg} text-xs">${inc.icon}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        L.marker(pt, { icon: incIcon })
+          .bindPopup(`<div class="p-3"><div class="text-sm font-bold text-slate-900">${inc.icon} ${inc.title}</div><div class="text-xs text-slate-600 mt-1">${inc.desc}</div></div>`)
+          .addTo(markersGroup);
+
+        incidentsContainer.innerHTML += `
+          <div class="flex items-start gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span class="text-sm leading-none">${inc.icon}</span>
+            <div>
+              <div class="font-bold text-slate-800">${inc.title}</div>
+              <div class="text-[11px] text-slate-500">${inc.desc}</div>
+            </div>
+          </div>
+        `;
+      });
+
+      // Ajustar zoom del mapa a la ruta
+      map.fitBounds(L.latLngBounds(coords), { padding: [50, 50] });
+
+      // Actualizar enlace de tráfico en vivo de Google Maps centrado en la ruta
+      const midIdx = Math.floor(coords.length / 2);
+      const midPt = coords[midIdx] || origin.coords;
+      const liveTrafficBtn = document.getElementById('liveTrafficMapsBtn');
+      if (liveTrafficBtn) {
+        liveTrafficBtn.setAttribute('href', `https://www.google.com/maps/@${midPt[0]},${midPt[1]},7z/data=!5m1!1e1`);
+      }
+
+      // Actualizar hora de última consulta
+      const updatedEl = document.getElementById('trafficUpdatedAt');
+      if (updatedEl) {
+        const now = new Date();
+        updatedEl.textContent = `Última actualización: ${now.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
+      }
+
+      renderLiveReports();
+
+      lastSummary = {
+        origin: origin.name,
+        originCoords: origin.coords,
+        dest: dest.name,
+        destCoords: dest.coords,
+        vehicleLabel: (VEHICLE_PRESETS[document.getElementById('vehicleBrand').value]?.label) || `${currentCylinders} (${vType})`,
+        totalDist: Math.round(totalDist),
+        totalTime: formatDuration(totalMin),
+        oneWayMin: realOneWayMin,
+        fuelCost: Math.round(fuelCost),
+        tollsCost: Math.round(tollsCost),
+        grandTotal: Math.round(grandTotal),
+        stops: stopCount,
+        tanksCount,
+        isRound,
+        fuelName: fuelInfo.name
+      };
+
+      updateExternalNavLinks();
+      safeCreateIcons();
+    }
+
+    // ========================================================================
+    // 5.2. ETA, MANEJO NOCTURNO Y CLIMA EN VIVO (OPEN-METEO)
+    // ========================================================================
+    function updateEtaDisplay(oneWayMinutes) {
+      const etaEl = document.getElementById('sumEtaText');
+      const nightEl = document.getElementById('sumNightBadge');
+      if (!etaEl) return;
+
+      const depInput = document.getElementById('departureTime');
+      const depVal = depInput?.value;
+      const baseDate = new Date();
+      if (depVal && depVal.includes(':')) {
+        const [hh, mm] = depVal.split(':').map(Number);
+        if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
+          baseDate.setHours(hh, mm, 0, 0);
+        }
+      }
+
+      const safeMinutes = Math.max(1, Number(oneWayMinutes) || 0);
+      const arrivalDate = new Date(baseDate.getTime() + safeMinutes * 60000);
+      const formatAmPm = date => {
+        const h24 = date.getHours();
+        const period = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        const mm = String(date.getMinutes()).padStart(2, '0');
+        return `${h12}:${mm} ${period}`;
+      };
+      const formatShortDate = date => {
+        const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        return `${date.getDate()} ${months[date.getMonth()]}`;
+      };
+      const startStr = `${formatShortDate(baseDate)} ${formatAmPm(baseDate)}`;
+      const endStr = `${formatShortDate(arrivalDate)} ${formatAmPm(arrivalDate)}`;
+      const dayDiff = Math.round(
+        (new Date(arrivalDate.getFullYear(), arrivalDate.getMonth(), arrivalDate.getDate()) -
+         new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate())) / 86400000
+      );
+
+      etaEl.textContent = `Salida ${startStr} → Llegada ${endStr}${dayDiff > 0 ? ` (+${dayDiff} día)` : ''}`;
+
+      const startHour = baseDate.getHours();
+      const endHour = arrivalDate.getHours();
+      const touchesNight = startHour >= 19 || startHour < 6 || endHour >= 19 || endHour < 6 || dayDiff > 0;
+      if (nightEl) nightEl.classList.toggle('hidden', !touchesNight);
+    }
+
+    async function fetchDestinationWeather(coords, cityName) {
+      const row = document.getElementById('sumWeatherRow');
+      const textEl = document.getElementById('sumWeatherText');
+      const tempEl = document.getElementById('sumWeatherTemp');
+      if (!row || !textEl || !tempEl || !coords) return;
+
+      row.classList.remove('hidden');
+      textEl.textContent = `Clima en ${cityName}: consultando...`;
+      tempEl.textContent = '--°C';
+
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords[0]}&longitude=${coords[1]}&current_weather=true`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const w = data?.current_weather;
+        if (!w) {
+          row.classList.add('hidden');
+          return;
+        }
+        const code = w.weathercode;
+        let desc = '☀️ Despejado';
+        if (code >= 1 && code <= 3) desc = '⛅ Nublado parcial';
+        else if (code >= 45 && code <= 48) desc = '🌫 Neblina';
+        else if (code >= 51 && code <= 67) desc = '🌧 Lluvia';
+        else if (code >= 71 && code <= 86) desc = '🌨 Precipitación';
+        else if (code >= 95) desc = '⛈ Tormenta';
+
+        textEl.textContent = `${desc} en ${cityName}`;
+        tempEl.textContent = `${Math.round(w.temperature)}°C`;
+      } catch (e) {
+        textEl.textContent = `Clima no disponible sin conexión`;
+        tempEl.textContent = '--';
+      }
+    }
+
+    // ========================================================================
+    // 5.5. REPORTES EN VIVO DE ACCIDENTES Y OBRAS (LOCALES + ENLACES OFICIALES)
+    // ========================================================================
+    let liveReportsGroup = null;
+
+    function getLiveReports() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(LIVE_REPORTS_KEY));
+        return Array.isArray(stored) ? stored : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveLiveReports(reports) {
+      try {
+        localStorage.setItem(LIVE_REPORTS_KEY, JSON.stringify(reports));
+      } catch (e) {}
+      if (typeof window.scheduleCloudSave === 'function') window.scheduleCloudSave();
+    }
+
+    function addLiveReport(type) {
+      if (!map) return;
+      const center = map.getCenter();
+      const isAccident = type === 'accident';
+      const now = new Date();
+      const report = {
+        id: Date.now(),
+        type,
+        icon: isAccident ? '⚠️' : '🚧',
+        bg: isAccident ? 'bg-rose-600' : 'bg-amber-500',
+        title: isAccident ? 'Accidente reportado' : 'Obra / reparación',
+        coords: [center.lat, center.lng],
+        time: now.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+      };
+
+      const reports = getLiveReports();
+      reports.unshift(report);
+      saveLiveReports(reports.slice(0, 12));
+      renderLiveReports();
+      showToast(`${report.icon} ${report.title} agregado al mapa.`);
+    }
+
+    function deleteLiveReport(id) {
+      const reports = getLiveReports().filter(r => r.id !== id);
+      saveLiveReports(reports);
+      renderLiveReports();
+    }
+
+    function renderLiveReports() {
+      if (!map) return;
+      if (!liveReportsGroup) {
+        liveReportsGroup = L.layerGroup().addTo(map);
+      }
+      liveReportsGroup.clearLayers();
+
+      const container = document.getElementById('liveReportsList');
+      const reports = getLiveReports();
+      if (!container) return;
+
+      if (reports.length === 0) {
+        container.innerHTML = '';
+        return;
+      }
+
+      container.innerHTML = reports.map(r => {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="pin-badge w-7 h-7 ${r.bg} text-xs">${r.icon}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        L.marker(r.coords, { icon })
+          .bindPopup(`<div class="p-3"><div class="text-sm font-bold text-slate-900">${r.icon} ${r.title}</div><div class="text-xs text-slate-500 mt-0.5">Reportado a las ${r.time}</div></div>`)
+          .addTo(liveReportsGroup);
+
+        return `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-rose-50/70 border border-rose-200/80 text-xs">
+            <button type="button" onclick="map.setView([${r.coords[0]}, ${r.coords[1]}], 12)" class="text-left flex-1 truncate">
+              <span class="font-bold text-slate-900">${r.icon} ${r.title}</span>
+              <span class="text-[10px] text-slate-500 ml-1">(${r.time})</span>
+            </button>
+            <button type="button" onclick="deleteLiveReport(${r.id})" class="text-slate-400 hover:text-rose-600 font-bold px-1" title="Eliminar">×</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function refreshLiveTraffic() {
+      const updatedEl = document.getElementById('trafficUpdatedAt');
+      if (updatedEl) {
+        const now = new Date();
+        updatedEl.textContent = `Última actualización: ${now.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
+      }
+      renderLiveReports();
+      showToast('Estado de tráfico y reportes actualizado.');
+    }
+
+    // ========================================================================
+    // 6. GARAJE, RUTAS GUARDADAS, NAVEGACIÓN EXTERNA Y WHATSAPP
+    // ========================================================================
+    function getExternalNavUrls() {
+      const originInput = (document.getElementById('originInput')?.value || '').trim();
+      const destInput = (document.getElementById('destInput')?.value || '').trim();
+      const o = lastSummary?.originCoords;
+      const d = lastSummary?.destCoords;
+
+      const gmapsUrl = o && d
+        ? `https://www.google.com/maps/dir/?api=1&origin=${o[0]},${o[1]}&destination=${d[0]},${d[1]}&travelmode=driving`
+        : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originInput)}&destination=${encodeURIComponent(destInput)}&travelmode=driving`;
+
+      const wazeUrl = d
+        ? `https://waze.com/ul?ll=${d[0]},${d[1]}&navigate=yes`
+        : `https://waze.com/ul?q=${encodeURIComponent(destInput)}&navigate=yes`;
+
+      return { gmapsUrl, wazeUrl };
+    }
+
+    function updateExternalNavLinks() {
+      const { gmapsUrl, wazeUrl } = getExternalNavUrls();
+      const gBtn = document.getElementById('btnOpenGoogleMaps');
+      const wBtn = document.getElementById('btnOpenWaze');
+      if (gBtn) gBtn.setAttribute('href', gmapsUrl);
+      if (wBtn) wBtn.setAttribute('href', wazeUrl);
+    }
+
+    function prepareExternalNav(type) {
+      updateExternalNavLinks();
+      if (lastSummary?.origin && lastSummary?.dest) {
+        addRecentRoute(lastSummary.origin, lastSummary.dest);
+      }
+      safeCreateIcons();
+      return true;
+    }
+
+    // ========================================================================
+    // 6.1. MI GARAJE (GUARDAR Y CARGAR VEHÍCULOS)
+    // ========================================================================
+    function getGarage() {
+      if (Array.isArray(garageMemory) && garageMemory.length > 0) {
+        return garageMemory;
+      }
+      try {
+        const raw = localStorage.getItem(GARAGE_KEY);
+        if (raw) {
+          const stored = JSON.parse(raw);
+          if (Array.isArray(stored)) {
+            garageMemory = stored;
+            return garageMemory;
+          }
+        }
+      } catch (e) {}
+      if (!Array.isArray(garageMemory)) {
+        garageMemory = [];
+      }
+      return garageMemory;
+    }
+
+    function saveGarage(list) {
+      garageMemory = Array.isArray(list) ? [...list] : [];
+      try {
+        localStorage.setItem(GARAGE_KEY, JSON.stringify(garageMemory));
+      } catch (e) {}
+      if (typeof window.scheduleCloudSave === 'function') window.scheduleCloudSave();
+    }
+
+    function saveVehicleToGarage() {
+      const modelEl = document.getElementById('vehicleBrand');
+      const makeEl = document.getElementById('vehicleMake');
+      const typeEl = document.getElementById('vehicleType');
+      const tankEl = document.getElementById('tankCapacity');
+      const effEl = document.getElementById('efficiency');
+      const fuelEl = document.getElementById('fuelType');
+
+      const modelKey = modelEl ? modelEl.value : 'custom';
+      const preset = VEHICLE_PRESETS[modelKey];
+      const makeVal = makeEl ? makeEl.value : 'all';
+      const typeVal = typeEl ? typeEl.value : 'sedan';
+      const tank = parseFloat(tankEl?.value) || 50;
+      const eff = parseFloat(effEl?.value) || 12;
+      const fuel = fuelEl ? fuelEl.value : 'magna';
+      const label = preset
+        ? `${preset.make} ${preset.model}`
+        : `${makeVal !== 'all' ? makeVal + ' ' : ''}${currentCylinders} (${typeVal})`;
+
+      const list = [...getGarage()];
+      list.unshift({
+        id: Date.now(),
+        label,
+        make: makeVal,
+        modelKey,
+        type: typeVal,
+        cylinders: currentCylinders,
+        tank,
+        eff,
+        fuel
+      });
+      saveGarage(list.slice(0, 6));
+      renderGarage();
+      showToast(`✅ Guardado en Mi garaje: ${label}`);
+    }
+
+    function loadVehicle(id) {
+      const v = getGarage().find(item => String(item.id) === String(id));
+      if (!v) return;
+      document.getElementById('vehicleType').value = v.type || 'all';
+      updateBrandAndModelOptions(false);
+      document.getElementById('vehicleMake').value = v.make || 'all';
+      updateModelOptions(false);
+      document.getElementById('vehicleBrand').value = v.modelKey || 'custom';
+      selectCylinders(v.cylinders || 'V4', true);
+      document.getElementById('tankCapacity').value = v.tank;
+      document.getElementById('efficiency').value = v.eff;
+      document.getElementById('fuelType').value = v.fuel || 'magna';
+      if (FUEL_PRICES[v.fuel]) {
+        document.getElementById('fuelPriceInput').value = FUEL_PRICES[v.fuel].price.toFixed(2);
+      }
+      renderModelButtons();
+      updateVehicleButtonLabels();
+      updateRangeBadge();
+      saveState();
+      showToast(`Vehículo cargado: ${v.label}`);
+      if (lastSummary) calculateRoute();
+    }
+
+    function deleteVehicle(id) {
+      saveGarage(getGarage().filter(item => String(item.id) !== String(id)));
+      renderGarage();
+      showToast('Vehículo eliminado de Mi garaje.');
+    }
+
+    function renderGarage() {
+      const container = document.getElementById('garageList');
+      if (!container) return;
+      const list = getGarage();
+      if (list.length === 0) {
+        container.innerHTML = `<span class="text-[11px] text-slate-400">Aún no tienes vehículos guardados.</span>`;
+        return;
+      }
+      container.innerHTML = list.map(v => `
+        <div class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] shadow-sm">
+          <button type="button" onclick="loadVehicle('${v.id}')" class="font-bold text-slate-800 hover:text-emerald-700">${v.label}</button>
+          <button type="button" onclick="deleteVehicle('${v.id}')" class="text-slate-400 hover:text-rose-500 font-bold leading-none px-0.5" title="Eliminar">×</button>
+        </div>
+      `).join('');
+    }
+
+    function exportBackupData() {
+      const payload = {
+        state: (() => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) { return null; } })(),
+        garage: getGarage(),
+        savedRoutes: getSavedRoutes(),
+        recentRoutes: getRecentRoutes(),
+        liveReports: getLiveReports()
+      };
+      const text = JSON.stringify(payload);
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast('Respaldo copiado. Guárdalo en Notas para restaurar si hace falta.');
+      } catch (e) {
+        showToast('No se pudo copiar automáticamente.');
+      }
+      document.body.removeChild(temp);
+    }
+
+    function toggleImportBackupBox() {
+      const box = document.getElementById('importBackupBox');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function importBackupData() {
+      const raw = (document.getElementById('importBackupText')?.value || '').trim();
+      if (!raw) {
+        showToast('Pega un código de respaldo primero.');
+        return;
+      }
+      try {
+        const data = JSON.parse(raw);
+        if (data.state) localStorage.setItem(STORAGE_KEY, JSON.stringify(data.state));
+        if (Array.isArray(data.garage)) saveGarage(data.garage);
+        if (Array.isArray(data.savedRoutes)) localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(data.savedRoutes));
+        if (Array.isArray(data.recentRoutes)) localStorage.setItem(RECENT_ROUTES_KEY, JSON.stringify(data.recentRoutes));
+        if (Array.isArray(data.liveReports)) saveLiveReports(data.liveReports);
+        loadState();
+        renderGarage();
+        renderSavedRoutes();
+        renderRecentRoutes();
+        renderLiveReports();
+        toggleImportBackupBox();
+        showToast('✅ Respaldo restaurado correctamente.');
+      } catch (e) {
+        showToast('El código de respaldo no es válido.');
+      }
+    }
+
+    function getRecentRoutes() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(RECENT_ROUTES_KEY));
+        return Array.isArray(stored) ? stored : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function addRecentRoute(origin, dest) {
+      if (!origin || !dest) return;
+      const list = getRecentRoutes().filter(r => !(r.origin === origin && r.dest === dest));
+      list.unshift({ origin, dest, label: `${origin} → ${dest}` });
+      try {
+        localStorage.setItem(RECENT_ROUTES_KEY, JSON.stringify(list.slice(0, 3)));
+      } catch (e) {}
+      if (typeof window.scheduleCloudSave === 'function') window.scheduleCloudSave();
+      renderRecentRoutes();
+    }
+
+    function renderRecentRoutes() {
+      const box = document.getElementById('recentRoutesBox');
+      const listEl = document.getElementById('recentRoutesList');
+      if (!box || !listEl) return;
+      const routes = getRecentRoutes();
+      if (routes.length === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      listEl.innerHTML = routes.map(r => `
+        <button type="button" onclick="loadSavedRoute('${r.origin.replace(/'/g, "\\'")}', '${r.dest.replace(/'/g, "\\'")}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[10px] font-bold text-slate-700 border border-slate-200 truncate max-w-full">
+          ${r.label}
+        </button>
+      `).join('');
+    }
+
+    function getSavedRoutes() {
+      try {
+        const stored = JSON.parse(localStorage.getItem(SAVED_ROUTES_KEY));
+        return Array.isArray(stored) ? stored : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveCurrentRoute() {
+      const origin = (document.getElementById('originInput')?.value || '').trim();
+      const dest = (document.getElementById('destInput')?.value || '').trim();
+      if (!origin || !dest) {
+        showToast('Escribe origen y destino primero.');
+        return;
+      }
+      const routes = getSavedRoutes();
+      const key = `${origin} → ${dest}`;
+      if (routes.some(r => r.label === key)) {
+        showToast('Esta ruta ya está guardada.');
+        return;
+      }
+      routes.unshift({ label: key, origin, dest });
+      try {
+        localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(routes.slice(0, 6)));
+      } catch (e) {}
+      if (typeof window.scheduleCloudSave === 'function') window.scheduleCloudSave();
+      renderSavedRoutes();
+      showToast('Ruta guardada en favoritos.');
+    }
+
+    function loadSavedRoute(origin, dest) {
+      document.getElementById('originInput').value = origin;
+      document.getElementById('destInput').value = dest;
+      saveState();
+      calculateRoute();
+    }
+
+    function deleteSavedRoute(index) {
+      const routes = getSavedRoutes();
+      routes.splice(index, 1);
+      try {
+        localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(routes));
+      } catch (e) {}
+      if (typeof window.scheduleCloudSave === 'function') window.scheduleCloudSave();
+      renderSavedRoutes();
+    }
+
+    function renderSavedRoutes() {
+      const section = document.getElementById('savedRoutesSection');
+      const list = document.getElementById('savedRoutesList');
+      const routes = getSavedRoutes();
+
+      if (routes.length === 0) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+      list.innerHTML = routes.map((r, i) => `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-amber-50/60 border border-amber-200/70">
+          <button onclick="loadSavedRoute('${r.origin.replace(/'/g, "\\'")}', '${r.dest.replace(/'/g, "\\'")}')" class="text-left text-xs font-semibold text-slate-800 hover:text-emerald-700 truncate flex-1">
+            ${r.label}
+          </button>
+          <button onclick="deleteSavedRoute(${i})" class="text-slate-400 hover:text-rose-500 p-0.5" title="Eliminar">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `).join('');
+      safeCreateIcons();
+    }
+
+    function shareWhatsApp() {
+      if (!lastSummary) {
+        showToast('Primero calcula una ruta.');
+        return;
+      }
+      const s = lastSummary;
+      const text = [
+        `🚗 *RutaGas MX*`,
+        `🚙 Vehículo: ${s.vehicleLabel}`,
+        `📍 ${s.origin} → ${s.dest}${s.isRound ? ' (Redondo)' : ''}`,
+        `📏 Distancia: ${s.totalDist} km`,
+        `⏱ Tiempo aprox: ${s.totalTime}`,
+        `⛽ ${s.fuelName}: $${s.fuelCost.toLocaleString('es-MX')} MXN`,
+        `💵 Casetas aprox: $${s.tollsCost.toLocaleString('es-MX')} MXN`,
+        `💰 *Total estimado: $${s.grandTotal.toLocaleString('es-MX')} MXN*`,
+        `⛽ Paradas sugeridas: ${s.stops}`
+      ].join('\n');
+
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    }
+
+    // ========================================================================
+    // 7. CONFIGURACIÓN PWA (MANIFEST DINÁMICO E INSTALACIÓN)
+    // ========================================================================
+    let deferredInstallPrompt = null;
+
+    function initPWA() {
+      const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f172a'/%3E%3Cpath d='M30 78V26a6 6 0 0 1 6-6h22a6 6 0 0 1 6 6v52M24 78h46M36 32h22v16H36zM64 38l9 5v20a5 5 0 0 1-5 5h-4' fill='none' stroke='%2322c55e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
+      const manifestData = {
+        name: 'RutaGas MX',
+        short_name: 'RutaGas MX',
+        description: 'Planificador de rutas, tráfico, casetas y paradas de gasolina en México.',
+        start_url: window.location.href,
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: '#0f172a',
+        theme_color: '#0f172a',
+        icons: [
+          { src: iconSvg, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+          { src: iconSvg, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+        ]
+      };
+
+      const manifestLink = document.getElementById('pwa-manifest');
+      if (manifestLink) {
+        try {
+          const blob = new Blob([JSON.stringify(manifestData)], { type: 'application/json' });
+          manifestLink.setAttribute('href', URL.createObjectURL(blob));
+        } catch (e) {}
+      }
+
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+      const installBtn = document.getElementById('btnInstallApp');
+
+      if (!isStandalone && isIOS && installBtn) {
+        installBtn.classList.remove('hidden');
+        installBtn.classList.add('flex');
+      }
+
+      window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (!isStandalone && installBtn) {
+          installBtn.classList.remove('hidden');
+          installBtn.classList.add('flex');
+        }
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        if (installBtn) {
+          installBtn.classList.add('hidden');
+          installBtn.classList.remove('flex');
+        }
+        showToast('¡RutaGas MX instalada en tu dispositivo!');
+      });
+    }
+
+    async function triggerInstallApp() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+        }
+      } else {
+        showToast('En iPhone: toca Compartir → "Agregar a inicio".');
+      }
+    }
+
+    // Iniciar mapa y PWA cuando cargue la ventana
+    window.addEventListener('load', () => {
+      initPWA();
+      initMap();
+    });
+    window.addEventListener('resize', () => {
+      if (map) {
+        setTimeout(() => map.invalidateSize(), 150);
+      }
+    });
+  </script>
+</body>
+</html>
